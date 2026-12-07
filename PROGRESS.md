@@ -325,11 +325,35 @@ Scores at the end, 180-second runs, reference solution:
 | 2 corners and stops | 71% | 1.5 m | 97% | 75.9 / 85 |
 | 3 plus blackouts | 51% | 4.3 m | 85% | 55.7 / 85 |
 
+Re-measured 2026-12-07 on the `:jazzy-gpu` image, after the fixes in spike notes 48-57 and the
+simplification of note 58 (one tracker restart rule, LOST = hold, sweep, RTL, no yaw-limit
+handover). Headless, real-time factor 0.98-1.00; mean of 2 runs at tiers 0-1, 5 at tiers 2-3.
+These are the numbers now quoted in the capstone README, the rubric, the day 4 deck and the
+proposal:
+
+| tier | on station | estimate RMS | kept in frame | automated total | runs |
+|---|---|---|---|---|---|
+| 0 stationary | 100% | 2.5 m | 99% | 82.2 / 85 | 84.9, 79.4 |
+| 1 out and back | 47% | 1.5 m | 99% | 68.8 / 85 | 68.5, 69.1 |
+| 2 corners and stops | 70% | 2.0 m | 95% | 73.8 / 85 | 69.8, 74.8, 75.6, 73.7, 75.2 |
+| 3 plus blackouts | 64% | 2.7 m | 91% | 69.5 / 85 | 68.4, 68.8, 68.4, 69.9, 72.2 |
+
+Tier 0 run 2 had a steady 3.2 m offset in every fix (no outliers, no restarts). Most likely the
+simulator's heading error, which differs between starts, was larger in that run (not checked: the bag has no EKF2 yaw). It is
+the whole of the tier-0 drop from 84.9. One run of ten at tiers 2-3 went to RTL (tier 2 run 1:
+LOST, reacquired, LOST again 9 s later and the 12 s sweep did not find the car). The simpler
+LOST costs that against note 54's version, which had no RTL in ten runs. Tier 3 entered LOST 10
+times in 5 runs and reacquired every time. All 14 runs were bagged: no fix of ~12,000 was more
+than 6 m from truth, so note 57's bad restart did not recur. What still costs points at tiers
+2-3 is the constant-velocity filter overshooting the car when it brakes for its stop (see open issues).
+
+An earlier tier-3 run scored 19.1 because the first blackout began on the tick the target set
+off (spike note 51), before that was fixed.
+
 The gradient is the right shape. Tier 0 is nearly full marks, as "does the loop close at all"
 should be. Tier 1 scores *lower than tier 2*, which is not a mistake: its 180-degree U-turns
 swing the standoff point through a wider arc, faster, than tier 2's 90-degree corners at half
-speed. And tier 3 is the only one where the estimate degrades at all -- RMS 4.3 m against 1.5-1.9
-elsewhere -- because a blackout is the one thing a filter cannot see through, only coast through.
+speed. And tier 3 has the worst estimate -- RMS 2.8 m against 1.2-2.5 elsewhere -- because a blackout is the one thing a filter cannot see through, only coast through.
 Every tier is a pass, none is a walkover, and all four are beatable.
 
 ### `map -> base_link`, and why MAVROS does not publish it
@@ -402,12 +426,25 @@ Everything on the original list is done. What is left is rehearsal, not construc
   wherever the CGO3 would have it. Measure the A8 mini's mount offset, pivot and lens positions
   at the hardware rehearsal. Until then, expect a few centimetres of lever-arm error on the real
   aircraft, which is small next to the EKF2 yaw term.
-- **Tier 0 is flaky: 2 of 6 reference runs scored 32-40 / 85** (measured 2026-09-30, while
-  checking the URDF change above; it happened with both URDFs). Each time the track dropped
-  about 6 s after entering FOLLOW, was not reacquired within the mission manager's 15 s
-  window, and the mission broke off to RTL. The other runs scored 76-84. Not investigated. The
-  solutions had uncommitted edits in the working tree at the time, so check whether it
-  reproduces on committed code first.
+- ~~Tier 0 is flaky: track dropped about 6 s after FOLLOW~~. Explained and fixed 2026-12-03:
+  spike notes 48 (detections dropped while waiting for TF on one thread) and 50 (target
+  accelerating at 6 g, gate locking the track out). Four tiers, two runs, no drop after FOLLOW.
+- ~~Every tier-3 blackout lands on the target's stop; LOST does not reacquire~~. Fixed
+  2026-12-06: blackout period is now 7/6 of the route cycle so blackouts walk around the circuit
+  (spike note 53); LOST scans a full period and holds its heading (54); the tracker restarts
+  only on two agreeing fixes (55). Simplified 2026-12-07 (note 58): one RTL in ten runs at
+  tiers 2-3, accepted as the price of code students can explain.
+- **The constant-velocity filter overshoots the car at its stop.** Known limitation, kept on
+  purpose: it is the tier 2-3 lesson (a model that cannot brake). When the car stops, the
+  track runs on at ~3 m/s, guidance follows it, the look-down steepens past YOLO's range and
+  LOST follows; recovery takes 1-8 s. Teams that add a stop model or a velocity decay beat the
+  reference here.
+- **One unexplained restart, tier 2 run 4 (2026-12-06); not seen since.** All 14 runs of the
+  2026-12-07 validation were bagged and no fix was more than 6 m off truth. The track restarted at (-4.3, -0.9)
+  between restarts at (14.7, 19.5) and (13.4, 21.9) 3 s apart: it cannot have been the car.
+  That run scored 65.0 (worst estimate 33 m); the other 9 runs at tiers 2-3 show nothing
+  like it (spike note 57). Tier 2 was not bagged in that iteration, so the source (a false detection twice,
+  or something else) is unknown. Next: bag every tier and run `an6.py` until it recurs.
 
 ## 9. Conventions
 

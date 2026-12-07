@@ -160,12 +160,10 @@ machine's RTX 5090 (spike note 45 has the method).
 ## 5. Get the course environment
 
 ```bash
-git clone <repo-url> && cd drone-course-sim
+git clone https://github.com/mzahana/drone-course-sim.git && cd drone-course-sim
 ./install.sh
 ```
 
-> **TODO:** insert the clone URL.
->
 > **TODO:** `install.sh` pulls `ghcr.io/mzahana/drone-course-sim:jazzy` by default. **That image
 > is not published yet.** Publish it before the cohort is told to run this, or tell students to
 > set `IMAGE=` to wherever it does live. If the pull fails the script says so and prints the
@@ -394,8 +392,8 @@ course test       # 8 end-to-end checks: camera, detector, target, blackout
 `detector FINDS the target vehicle`. If `course verify` and `course test` both pass, your machine
 is ready for every lab in the course.
 
-Run `course test` with `tier:=-1` if you want it to be deterministic — that leaves the target's
-route idle so the test drives the vehicle itself.
+For a repeatable test, stop `course bringup` (Ctrl-C) and start it again as
+`course bringup tier:=-1`: the car then waits, and `course test` drives it itself.
 
 ### The rest of the `course` commands
 

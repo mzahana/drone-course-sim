@@ -202,19 +202,20 @@ straight-line target still scores meaningfully, which is what the tiers are for.
 > **TODO:** confirm how the three tier scores combine into the single automated 85 on the
 > transcript — best of three, mean, or each tier reported separately.
 
-**What the reference solution scores**, over 180-second runs. This is the yardstick for "good",
+**What the reference solution scores**, over 180-second runs (mean of 2 runs at tiers 0–1, 5 at tiers 2–3; re-measured
+2026-12-07). This is the yardstick for "good",
 not a ceiling; all four are beatable and saying by how much belongs in your report.
 
 | tier | on station | estimate RMS | kept in frame | automated total |
 |---|---|---|---|---|
-| 0 stationary | 100% | 1.8 m | 99% | 84.8 / 85 |
-| 1 out and back | 45% | 1.9 m | 96% | 67.6 / 85 |
-| 2 corners and stops | 71% | 1.5 m | 97% | 75.9 / 85 |
-| 3 plus blackouts | 51% | 4.3 m | 85% | 55.7 / 85 |
+| 0 stationary | 100% | 2.5 m | 99% | 82.2 / 85 |
+| 1 out and back | 47% | 1.5 m | 99% | 68.8 / 85 |
+| 2 corners and stops | 70% | 2.0 m | 95% | 73.8 / 85 |
+| 3 plus blackouts | 64% | 2.7 m | 91% | 69.5 / 85 |
 
 Tier 1 scoring *lower* than tier 2 is not a mistake: its 180° U-turns swing the standoff point
-through a wider arc, and faster, than tier 2's 90° corners at half speed. Tier 3 is the only tier
-where the estimate itself degrades, because a blackout is the one thing a filter cannot see
+through a wider arc, and faster, than tier 2's 90° corners at half speed. Tier 3 has the worst
+estimate, because a blackout is the one thing a filter cannot see
 through — only coast through.
 
 ---

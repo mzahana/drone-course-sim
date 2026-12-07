@@ -21,6 +21,8 @@ The guidance law:
 
 So the reference point p_des is d metres behind the target and h metres up.
 
+Kp is PX4's own position gain, MPC_XY_P: this node does not use one.
+
 Velocity feedforward: with only the Kp term, following a target that moves
 at constant speed leaves a constant lag of e_ss = v_T / Kp. Adding v_T to
 the command removes that lag. PX4 computes the Kp term itself (see the
@@ -45,7 +47,7 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
 from geometry_msgs.msg import PoseStamped
 from mavros_msgs.msg import PositionTarget
 from nav_msgs.msg import Odometry
-from std_msgs.msg import Bool, Float64
+from std_msgs.msg import Bool
 
 # MAVROS publishes the pose as BEST_EFFORT, so we must subscribe that way.
 SENSOR_QOS = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT,
@@ -78,10 +80,6 @@ class FollowGuidance(Node):
         # which is 1.80 at 34 deg against 1.41 at 45 deg. A less accurate fix
         # is better than no fix, so this is the right choice.
         self.declare_parameter("altitude", 12.0)        # h, m above the target
-        # kp is not used in the command: PX4's own gain MPC_XY_P does this job
-        # (see the comment in _tick). It is kept because the law is written
-        # with it, and a team may want to close the position loop themselves.
-        self.declare_parameter("kp", 1.0)               # 1/s
         self.declare_parameter("feedforward", True)     # set False to see the lag
         self.declare_parameter("max_speed", 8.0)        # m/s, limited by the detector
         self.declare_parameter("altitude_floor", 5.0)   # m, never command lower
@@ -99,7 +97,6 @@ class FollowGuidance(Node):
         g = lambda n: self.get_parameter(n).value    # short name for reading a parameter
         self.d = float(g("standoff"))
         self.h = float(g("altitude"))
-        self.kp = float(g("kp"))
         self.use_ff = bool(g("feedforward"))
         self.vmax = float(g("max_speed"))
         self.floor = float(g("altitude_floor"))
@@ -112,7 +109,6 @@ class FollowGuidance(Node):
         self.track = None          # (t, x, y, vx, vy) of the target, in map
         self.pose = None           # aircraft position (ENU, m)
         self.heading = None        # last valid unit heading of the target (kept when it stops)
-        self.yaw_rate_req = 0.0    # turn request from gimbal_pointer (not used here)
 
         self.sp = self.create_publisher(PositionTarget, "/mavros/setpoint_raw/local", 10)
         self.pub_des = self.create_publisher(PoseStamped, "/guidance/reference", 1)
@@ -120,8 +116,8 @@ class FollowGuidance(Node):
         self.create_subscription(PoseStamped, "/mavros/local_position/pose",
                                  self._on_pose, SENSOR_QOS)
         self.create_subscription(Bool, "/guidance/enable", self._on_enable, 10)
-        self.create_subscription(Float64, "/guidance/yaw_rate", self._on_yaw_rate, 10)
-        self.create_timer(1.0 / float(g("rate_hz")), self._tick)
+        self.dt = 1.0 / float(g("rate_hz"))
+        self.create_timer(self.dt, self._tick)
 
         self.get_logger().info(
             f"standoff {self.d:.1f} m, altitude {self.h:.1f} m, "
@@ -144,9 +140,6 @@ class FollowGuidance(Node):
         if msg.data != self.enabled:
             self.get_logger().info(f"guidance {'enabled' if msg.data else 'disabled'}")
         self.enabled = msg.data
-
-    def _on_yaw_rate(self, msg):
-        self.yaw_rate_req = msg.data
 
     def _tick(self):
         if not self.enabled or self.pose is None or self.track is None:

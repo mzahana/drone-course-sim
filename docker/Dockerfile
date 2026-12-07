@@ -149,8 +149,14 @@ RUN AF=${PX4_DIR}/ROMFS/px4fmu_common/init.d-posix/airframes/CMakeLists.txt \
     && chmod +x ${PX4_DIR}/ROMFS/px4fmu_common/init.d-posix/airframes/4090_gz_x500_course_gimbal
 
 USER root
-RUN pip3 install --no-cache-dir --break-system-packages \
-      -r ${PX4_DIR}/Tools/setup/requirements.txt
+# Same numpy<2 pin as the torch layer. PX4's requirements are unpinned, and
+# pandas 3 (2026) needs numpy 2: pip then tries to replace Debian's numpy,
+# cannot ("RECORD file not found"), and the build fails. With the pin pip picks
+# a pandas 2.x that runs on numpy 1.26.
+RUN echo "numpy<2" > /tmp/constraints.txt \
+    && pip3 install --no-cache-dir --break-system-packages -c /tmp/constraints.txt \
+      -r ${PX4_DIR}/Tools/setup/requirements.txt \
+    && rm /tmp/constraints.txt
 
 # Build SITL against the vendored Gazebo. The prefix path is what lets PX4's
 # find_package(gz-transport13) resolve without a second system-wide Gazebo.

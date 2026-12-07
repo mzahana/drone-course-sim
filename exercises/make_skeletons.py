@@ -159,7 +159,12 @@ def main():
                 p = os.path.join(root, fn)
                 with open(p) as f:
                     text = f.read()
-                text = text.replace(pkg_dir, base)
+                # Every solution package becomes the student's own: the
+                # capstone launch must start the student's Lab 4 and Lab 5
+                # nodes, not the reference ones.
+                for sol in sorted(os.listdir(SOL)):
+                    if sol.endswith("_solution"):
+                        text = text.replace(sol, sol[: -len("_solution")])
                 text = text.replace("Reference solution for", "Skeleton for")
                 if fn.endswith(".py") and os.path.basename(root) == "scripts":
                     text, n = make_skeleton(text, os.path.relpath(

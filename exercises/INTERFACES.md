@@ -12,9 +12,9 @@ of these names.
 
 | Topic | Type | Frame | Notes |
 |---|---|---|---|
-| `/camera/image_raw` | `sensor_msgs/Image` | `camera_optical_frame` | ~25 Hz |
+| `/camera/image_raw` | `sensor_msgs/Image` | `camera_optical_frame` | 30 Hz, 1280×720 |
 | `/camera/camera_info` | `sensor_msgs/CameraInfo` | `camera_optical_frame` | `k` is the 3×3 intrinsics, row-major |
-| `/detections` | `vision_msgs/Detection2DArray` | `camera_optical_frame` | YOLO11n, throttled to 10 Hz |
+| `/detections` | `vision_msgs/Detection2DArray` | `camera_optical_frame` | YOLO11n, every third frame: 10 Hz |
 | `/detector/image_annotated` | `sensor_msgs/Image` | `camera_optical_frame` | for looking at, not for code |
 | `/detector/blackout` | `std_msgs/Float64` | — | publish N to blind the detector for N seconds |
 | `/gimbal/attitude` | `geometry_msgs/Vector3Stamped` | — | measured, rad, `x`=roll `y`=pitch `z`=yaw |
@@ -35,7 +35,6 @@ of these names.
 | `/mavros/setpoint_raw/local` | `mavros_msgs/PositionTarget` | `map` (`FRAME_LOCAL_NED`) | `follow_guidance` | 5 |
 | `/mission/state` | `std_msgs/String` | — | `mission_manager` | capstone |
 | `/guidance/enable` | `std_msgs/Bool` | — | `mission_manager` → `follow_guidance` | capstone |
-| `/guidance/yaw_rate` | `std_msgs/Float64` | — | `gimbal_pointer`, when the gimbal runs out of yaw travel | 4 |
 | `/target/estimate_ellipse` | `visualization_msgs/Marker` | `map` | `target_locator`, for RViz | 4 |
 | `/guidance/reference` | `geometry_msgs/PoseStamped` | `map` | `follow_guidance`, for RViz | 5 |
 
@@ -117,6 +116,15 @@ shallower and the along-range error grows as `1/sin θ`.
 ## Time
 
 Every node runs with `use_sim_time:=true`. Look transforms up at the **message's** timestamp,
-never at `rclpy.time.Time()` ("now"): the gimbal reports at 50 Hz and the image arrives
-50–150 ms later, so during a 30 °/s slew a "now" lookup is 3° off — 1.6 m on the ground at
-30 m slant range, with nothing to indicate anything went wrong.
+never at `rclpy.time.Time()` ("now"). By the time a detection reaches you the gimbal has moved
+on: the frame is 4 ms old on arrival headless and 36 ms with the Gazebo GUI open (measured),
+then inference adds 6 ms on a GPU or 42 ms on a CPU, and on the real drone the video link
+adds more. During a 30 °/s slew, 80 ms of that is 2.4° — about 1 m on the ground at the
+capstone's 21.6 m slant range, with nothing to indicate anything went wrong.
+
+A lookup at the message's stamp often has to **wait**. The gimbal's transform is published at
+50 Hz, so the one for your stamp can arrive up to 20 ms after the detection does. Give
+`lookup_transform` a timeout (0.1 s), and spin the node with a `MultiThreadedExecutor`.
+Under plain `rclpy.spin(node)` there is one thread: while your callback waits, no `/tf`
+message is processed, so the wait cannot succeed and the detection is dropped. Measured with
+YOLO on a GPU, that dropped 30–100 of every 10 s of detections.

@@ -88,10 +88,10 @@ wrong or the aircraft is wrong — resolve it on the ground.
 | Maximum altitude AGL | **30 m** | PX4 geofence (`GF_MAX_VER_DIST`) |
 | Geofence radius from home | **60 m** | PX4 geofence (`GF_MAX_HOR_DIST`) |
 | Geofence action | **Hold** (PIC then recovers manually) | `GF_ACTION` |
-| Altitude floor for the autonomous task | **10 m AGL** | the student mission node's clamp |
+| Altitude floor for the autonomous task | **10 m AGL** | the guidance node (`altitude_floor`; `real:=true` sets it) |
 | Commanded standoff behind the target | **18 m** | the student guidance node |
 | Commanded follow altitude | **12 m AGL** | the student guidance node |
-| Maximum commanded ground speed | **5 m/s** | the student guidance node's clamp |
+| Maximum commanded ground speed | **5 m/s** | the guidance node (`max_speed`; `real:=true` sets it) |
 | Minimum distance from any person | **30 m** | procedure — the flight plan, not a parameter |
 
 > **TODO:** these are the values the course is written to; **set and verify the PX4 `GF_*`
@@ -150,8 +150,11 @@ No autonomous flight ever happens on the first take-off of the day.
 ### 4.4 Autonomous run
 
 - [ ] Fresh, checked battery. Repeat the "ready to fly" list — `hardware-checklist.md` §6.
-- [ ] Operator starts the onboard nodes and confirms, out loud: detector running, gimbal
-      responding, TF resolving, MAVROS connected, **`use_sim_time` false**.
+- [ ] Operator starts the onboard nodes with
+      `ros2 launch capstone_follow capstone.launch.py real:=true` and confirms, out loud:
+      detector running, gimbal responding, TF resolving, MAVROS connected. `real:=true` turns
+      off simulation time, stops the mission node arming or asking for Offboard by itself, and
+      sets the field limits (5 m/s, 10 m floor, 50 m fence).
 - [ ] Operator confirms the guidance node is commanding **18 m standoff at 12 m AGL**, the same
       numbers the team tuned in simulation, and that no node subscribes to a `ground_truth`
       topic — those exist only in the simulator.

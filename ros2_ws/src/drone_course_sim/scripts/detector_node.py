@@ -81,7 +81,7 @@ class Detector(Node):
             [i for i, n in names.items() if n in wanted] if wanted else None)
 
         self.bridge = CvBridge()
-        self.last_infer = 0.0
+        self.last_stamp = None    # stamp (s) of the last frame run through YOLO
         self.blackout_until = 0.0
         self.n_frames = 0
         self.dt_sum = 0.0
@@ -119,10 +119,22 @@ class Detector(Node):
             self.dt_sum = 0.0
 
     def on_image(self, msg: Image):
-        now = time.monotonic()
-        if now - self.last_infer < self.min_period:
+        # Throttle on the IMAGE stamps, with half a frame of slack.
+        #
+        # The obvious test, "at least min_period since the last one", aliases
+        # against the camera: frames come every 33 ms, the third one lands at
+        # 99 ms and is dropped, so every FOURTH frame is used. Measured: a
+        # median gap of 132 ms, 6.0 Hz with jitter, against the 10 Hz this
+        # node promises. Image stamps are sim time, so the rate also holds
+        # when the simulation runs slower than real time.
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        if self.last_stamp is not None and stamp < self.last_stamp:
+            self.last_stamp = None      # the sim was restarted: time went backwards
+        if (self.last_stamp is not None
+                and stamp - self.last_stamp < self.min_period - 0.02):
             return                      # drop, do not queue
-        self.last_infer = now
+        self.last_stamp = stamp
+        now = time.monotonic()
 
         out = Detection2DArray()
         # The image's stamp and frame, not the clock's. This is what makes the

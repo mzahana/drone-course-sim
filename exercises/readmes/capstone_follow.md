@@ -10,7 +10,7 @@ transitions. Everything else you already built in Labs 4 and 5.
 |---|---|
 | 1 | In SEARCH, sweep the gimbal and switch to FOLLOW on a track |
 | 2 | In FOLLOW, switch to LOST when the track is lost |
-| 3 | In LOST, wait, then scan, then return home |
+| 3 | In LOST, scan, then return home |
 
 Search the file for `TODO`. Edit only between the `ADD YOUR CODE BELOW` and
 `END OF YOUR CODE` lines; each of those regions starts with a
@@ -75,19 +75,20 @@ The "on station" tolerance is 8 m, deliberately wider than the roughly 3.5 m of 
 no team can remove (most of it the simulator's own 5° yaw bias). A tighter tolerance would grade
 you on the simulator's compass rather than on your work.
 
-**What the reference solution scores**, over 180-second runs, so you know what good looks like:
+**What the reference solution scores**, over 180-second runs (mean of 2 runs at tiers 0–1, 5 at
+tiers 2–3: 69.8–75.6 and 68.4–72.2), so you know what good looks like:
 
 | tier | on station | estimate RMS | kept in frame | automated total |
 |---|---|---|---|---|
-| 0 stationary | 100% | 1.8 m | 99% | 84.8 / 85 |
-| 1 out and back | 45% | 1.9 m | 96% | 67.6 / 85 |
-| 2 corners and stops | 71% | 1.5 m | 97% | 75.9 / 85 |
-| 3 plus blackouts | 51% | 4.3 m | 85% | 55.7 / 85 |
+| 0 stationary | 100% | 2.5 m | 99% | 82.2 / 85 |
+| 1 out and back | 47% | 1.5 m | 99% | 68.8 / 85 |
+| 2 corners and stops | 70% | 2.0 m | 95% | 73.8 / 85 |
+| 3 plus blackouts | 64% | 2.7 m | 91% | 69.5 / 85 |
 
 Tier 1 scores *lower than tier 2*, which is not a mistake: its 180° U-turns swing the standoff
-point through a wider arc, faster, than tier 2's 90° corners at half speed. Tier 3 is the only
-tier where the estimate itself degrades — a blackout is the one thing a filter cannot see
-through, only coast through.
+point through a wider arc, faster, than tier 2's 90° corners at half speed. Tier 3 has the worst
+estimate (2.7 m) — a blackout is the one thing a filter cannot see through,
+only coast through.
 
 Beating these numbers is possible, and saying by how much belongs in your report.
 
@@ -104,6 +105,8 @@ how long. "It worked on my machine last night" is not a submission.
 
 ## Going further
 
-The same launch file, with the same four nodes, runs against the real aircraft on Day 4 — only
+The same launch file, with the same nodes, runs on the real aircraft: add `real:=true`. That
+uses the real clock, never arms or asks for Offboard by itself (the safety pilot takes off and
+flips the switch), and applies the field limits: 5 m/s, a 10 m floor and a 50 m geofence. Only
 the camera source, the gimbal driver and the autopilot link change, and all three are behind
 topic names you never touch.

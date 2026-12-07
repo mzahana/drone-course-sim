@@ -26,10 +26,6 @@ Why angles and rates:
   * On the real X500 the A8 mini gimbal is connected to the onboard computer
     over Ethernet, not to the autopilot. So commanding it from ROS is how the
     real system works, and this node runs unchanged on the real gimbal.
-
-When the gimbal reaches its yaw limit it cannot turn further, so the node
-asks the aircraft to turn instead, on /guidance/yaw_rate. Whether anything
-acts on that request is up to the other nodes.
 """
 import math
 
@@ -41,7 +37,6 @@ import tf2_ros
 from geometry_msgs.msg import Vector3Stamped
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import CameraInfo
-from std_msgs.msg import Float64
 from vision_msgs.msg import Detection2DArray
 
 
@@ -104,27 +99,23 @@ class GimbalPointer(Node):
         self.track_timeout = float(g("track_timeout"))
         self.yaw_sign = float(g("yaw_sign"))
         self.pitch_sign = float(g("pitch_sign"))
-        period = 1.0 / float(g("rate_hz"))
+        self.dt = 1.0 / float(g("rate_hz"))   # timer period (s)
 
         self.K = None              # camera matrix from /camera/camera_info
         self.err = None            # (e_yaw, e_pitch) in radians
-        self.t_err = None          # time self.err was last set (s)
+        self.t_err = None          # time of the last detection (s)
         self.prev = (0.0, 0.0)     # previous error, for the derivative term
         self.integ = [0.0, 0.0]    # integral of the error, per axis
-        self.saturated = (0.0, 0.0, 0.0)   # (roll, pitch, yaw): non-zero = at a limit
         self.track = None          # (t, x, y, z) of the filtered target, in map
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
         self.pub_rate = self.create_publisher(Vector3Stamped, "/gimbal/cmd/rate", 10)
-        self.pub_yaw = self.create_publisher(Float64, "/guidance/yaw_rate", 10)
         self.create_subscription(CameraInfo, "/camera/camera_info",
                                  self._on_info, qos_profile_sensor_data)
         self.create_subscription(Detection2DArray, "/detections", self._on_det, 10)
-        self.create_subscription(Vector3Stamped, "/gimbal/saturated",
-                                 self._on_sat, 10)
         self.create_subscription(Odometry, "/target/track", self._on_track, 10)
-        self.create_timer(period, self._tick)
+        self.create_timer(self.dt, self._tick)
 
     def _now(self):
         """Current ROS time in seconds (sim time in simulation)."""
@@ -134,9 +125,6 @@ class GimbalPointer(Node):
         # K is the 3x3 camera matrix, stored row by row as 9 numbers.
         self.K = list(msg.k)
 
-    def _on_sat(self, msg):
-        self.saturated = (msg.vector.x, msg.vector.y, msg.vector.z)
-
     def _on_track(self, msg):
         p = msg.pose.pose.position
         self.track = (self._now(), p.x, p.y, p.z)
@@ -145,10 +133,10 @@ class GimbalPointer(Node):
         """Compute the angle error from the filtered target track instead of
         from a detection. Returns (yaw_error, pitch_error) in radians, or None.
 
-        This keeps the gimbal pointing when detections stop. Without it, the
-        gimbal holds its last angle, the target leaves the image, and it is
-        not found again. (This happened in testing: the aircraft flew past a
-        stationary truck and the mission went to LOST and never recovered.)
+        Used when there has been no detection for a moment: the gimbal then
+        points at where the tracker (Lab 5) predicts the target is, instead of
+        freezing while the target drives out of the image. Before Lab 5 there
+        is no track, and this returns None.
 
         The track position is transformed into the camera optical frame,
         giving p = (x, y, z) with z forward. atan2(x, z) and atan2(y, z) are
@@ -221,9 +209,9 @@ class GimbalPointer(Node):
                  and (now - self.t_err) <= self.lost_timeout)
         if not fresh:
             # No recent detection: use the filter's predicted target instead.
+            # Recomputed on every tick, and t_err is left alone: a prediction
+            # is not a detection, and the gimbal moves between ticks.
             self.err = self._error_from_track()
-            if self.err is not None:
-                self.t_err = now
         if self.err is None:
             # No target at all. Stop the gimbal and reset the PID memory,
             # so the gimbal does not drift away on an old integral.
@@ -235,7 +223,7 @@ class GimbalPointer(Node):
         # ------------------------------------------------------------------
         # TODO 2: Run a PID on each axis
         #   - self.err = (yaw_error, pitch_error) in radians. Loop over both.
-        #   - Use dt = 1.0 / 30.0 (the timer runs at 30 Hz).
+        #   - Use dt = self.dt, the timer period (1/30 s).
         #   - Integral: add e * dt to self.integ[i], then limit it to
         #     +/- self.i_limit.
         #   - Derivative: (e - self.prev[i]) / dt.
@@ -256,14 +244,6 @@ class GimbalPointer(Node):
         yaw_rate = self.yaw_sign * out[0]
         pitch_rate = self.pitch_sign * out[1]
         self._publish(pitch_rate, yaw_rate)
-
-        # When the gimbal's yaw is at its limit, ask the aircraft to turn at
-        # the same rate. Otherwise send 0, so this node does not interfere
-        # with the guidance law.
-        if abs(self.saturated[2]) > 0.5:
-            self.pub_yaw.publish(Float64(data=yaw_rate))
-        else:
-            self.pub_yaw.publish(Float64(data=0.0))
 
     def _publish(self, pitch_rate, yaw_rate):
         m = Vector3Stamped()

@@ -42,12 +42,12 @@ Then answer these two directly, in a sentence each:
 Do not restate the Kalman filter equations. Assume the reader knows them. Explain your choices:
 
 - **`R`, the measurement covariance.** Where does it come from? If you derived it from the
-  step-4 model (`σ_position ≈ R_slant · σ_angle`), show the terms and the slant range you used.
+  Day 3 error model (`σ_cross = slant range × σ_angle`), show the terms and the slant range you used.
   If you tuned it by hand, say so and say against what.
 - **`Q`, the process noise.** What target acceleration does your `Q` implicitly assume, in m/s²?
   Check it against what the target actually does: tier 2 corners and tier 1 U-turns are the
   accelerations your filter has to survive.
-- **The Mahalanobis gate.** What threshold, and what did you observe it rejecting? If you never
+- **The gate.** What threshold, and what did you observe it rejecting? If you never
   saw it fire, say that — it is a finding, not a gap.
 - **Coasting.** How long does your filter predict without a measurement before you give up and
   declare `LOST`, and how did you choose that number? Relate it to the 3-second blackout and to
@@ -76,8 +76,8 @@ logged quantity, or estimated and why that estimate is defensible.
 | Pixel quantisation | | |
 | Timestamp skew (TF looked up at the wrong time) | | |
 | Other (name it) | | |
-| **RSS total (predicted)** | | |
-| **Measured RMS from `course score`** | | |
+| **Combined, root-sum-square (predicted)** | | |
+| **Measured error from `course score`** | | |
 
 Then the part that carries the marks: **do the two bottom rows agree?**
 

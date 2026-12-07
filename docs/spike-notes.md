@@ -575,3 +575,124 @@ was run against it on 2026-10-04 (`:jazzy-gpu`, RTX 5090): best detector confide
 run-to-run spread is wider than any pad effect. None of the five reaches the **0.90** README.md
 quotes for this check, pad or no pad; that figure predates this note and was not re-derived here.
 
+
+**48. Fast inference made the locator drop most detections.** Found 2026-12-03 while recording
+promo footage: the capstone kept losing the target. `target_locator` looks up
+`map -> camera_optical_frame` at the image's stamp with a `tf_timeout` wait, but it ran under
+`rclpy.spin(node)`, which is one thread. While `_on_detections` waited, no `/tf` message was
+processed, so the wait could only time out (`ExtrapolationException ... into the future`).
+With YOLO on the CPU (42 ms) the transform had nearly always arrived before the detection, so
+this never showed. On the GPU image (6 ms) the detection beats its transform: a probe found the
+gimbal TF behind the image in 87% of frames, by 20 ms median and 44 ms worst, and the locator
+dropped 30-100 detections per 10 s. Fix: a two-thread `MultiThreadedExecutor`
+(`TransformListener` already puts its subscriptions in a reentrant group); drops are now 0-2
+per 10 s. `spin_thread=True` on the listener is NOT the fix: it adds the same node to a second
+executor. The gimbal's joint TF also came from `robot_state_publisher` at its default 20 Hz
+(measured 19 Hz, though `/joint_states` is 250 Hz), not the 50 Hz INTERFACES.md stated;
+`publish_frequency` is now 50. INTERFACES.md's "the image arrives 50-150 ms later" was also not
+measured: clock minus image stamp is **4 ms** headless on the GPU, **36 ms** with the GUI.
+
+**49. The detector's 10 Hz throttle gave 6 Hz.** `/camera/camera_info` (one per frame) ran at
+30.3 Hz, `/detections` at **6.0 Hz**, median gap 132 ms. The throttle was "at least 100 ms of
+wall time since the last frame": frames arrive every 33 ms, the third lands at 99 ms and is
+skipped, so every fourth frame is used (7.6 Hz), less with jitter. It now compares image stamps
+with half a frame of slack, which gives every third frame, 10 Hz, also when the simulation is
+slower than real time. INTERFACES.md said the camera ran at ~25 Hz; it is 30.
+
+**50. The target accelerated at 6 g, and the tracker's gate locked the track out.** Tier 1,
+bag with ground truth: FOLLOW began with the target parked; the aircraft braked hard to open the
+standoff and one fix landed 2.5 m off, giving the track -0.5 m/s. 1.5 s later the target went
+from 0 to 3 m/s in one 50 ms tick (Gazebo's velocity controller applies commands at once). From
+then on every fix was correct to 1-2 m and **every one was rejected by the 99% gate**: the track
+coasted the wrong way for 5 s and was dropped, the "track lost ~6 s after FOLLOW" of PROGRESS.md
+section 8. Two fixes. `target_route_node` rate-limits what it publishes (2 m/s^2, 0.5 rad/s^2),
+so the car sets off, slows for turns and stops like a car. And `target_tracker` restarts the
+track from the newest measurement when measurements keep arriving but none has passed the gate
+for `reacquire_after` = 1 s; outside the student TODOs. A real target still brakes harder than
+the model expects, so the second fix stands on its own.
+
+**51. Tier 3's first blackout fell on the tick the target set off.** `last_blackout` started at
+0, so the first 3 s blackout began exactly when the car started moving. The tracker had only
+seen a parked car, coasted at zero speed while it drove out of frame, and the run went LOST then
+RTL: 19.1/85 once note 50 was fixed. The 55.7 measured before depended on luckier timing.
+Blackouts now start one period (25 s) after set-off, so they test coasting on a velocity
+estimate, which is what tier 3 is for.
+
+**52. The gimbal pointer froze its fallback error.** When detections stopped, `_tick` used the
+track's predicted target, which is right, but also set `t_err = now`, so for the next
+`lost_timeout` (0.4 s, 12 ticks) the prediction counted as a fresh detection and was not
+recomputed while the gimbal moved. `t_err` is now only set by detections.
+
+**53. Every tier-3 blackout landed on the target's stop.** The blackout period (25 s) was 0.68 s
+shorter than the tier 2+ route cycle (7.2 + 6.3 + 7.2 + 5 = 25.68 s), so the six blackouts of a
+run crept backwards through the stop: the early ones as the car pulled away, the late ones just
+after it braked. Five runs, 2026-12-03: the target was lost after the sixth (~170 s) in all
+five. Tier 3 never tested coasting on a straight or through a corner. The default period is
+now 7/6 of the cycle (29.96 s), so each blackout lands a sixth of a lap further round.
+
+**54. LOST could not find a target it had only just lost.** Two bugs in the given part of
+`mission_manager.py`, found from bags with ground truth. The sweep `1.2 sin(0.35 t)` has an 18 s
+period but LOST sweeps for 12 s, so it covered the right (positive gimbal yaw is to the right)
+and reached the left only in its last 3 s; `scan_rate` is now 0.55 (11.4 s). And LOST's hover
+called `_hold(x, y, z)`, whose yaw defaults to 0: the aircraft turned to face east, in one
+run through 150°, putting a car it had been following straight ahead behind the camera. LOST
+now holds the heading it had. What puts the follower in LOST in the first place is mostly a
+stop: the constant-velocity filter carries the track past a braking car, the guidance follows
+the track, the look-down steepens past where YOLO detects, and no fix comes to correct it.
+
+**55. The track restart of note 50 could restart on a false detection.** One tier-3 run scored
+53.9 against 66.8-73.7 for the other four: estimate RMS 6.0 m, worst 33.6 m. Geolocation was
+fine (1 of 599 fixes more than 6 m off), but that one, a 21 m outlier YOLO boxed as a car, was
+the newest measurement at the moment the restart fired, and the track jumped to it. A restart
+now also needs the measurement before the newest to agree with it (`restart_agree`, 3 m): a
+two-of-two confirmation a lone false detection cannot pass.
+
+**56. A fresh image build failed at PX4's Python requirements (2026-12-06).** PX4's
+`Tools/setup/requirements.txt` is unpinned; pandas 3.1 (2026) needs numpy 2, so pip tried to
+replace Debian's numpy 1.26 and stopped with "Cannot uninstall numpy 1.26.4, RECORD file not
+found". Cached images hid it: only a build that misses the cache at that layer sees it (here, a
+CPU build). The layer now installs under the same `numpy<2` constraint as the torch layer.
+Separately: after a host NVIDIA driver update without a reboot, `nvidia-smi` reports
+"Driver/library version mismatch" and `build.sh` silently builds the CPU image. Reboot, or
+`GPU=1 ./build.sh`.
+
+**57. Open: one restart at a point the car never was, after note 55's fix.** Tier 2, run 4 of
+the 2026-12-06 validation: restarts at (14.7, 19.5), then (-4.3, -0.9) 2.8 s later, then
+(13.4, 21.9) 1.7 s after that. The middle one is 25 m from both and passed the two-agree check,
+so two successive fixes were wrong in the same way. Worst estimate 33.4 m, score 65.0 against
+70.7-75.0 for the other four. Nothing in the world is near that point. Tier 2 was not bagged
+that iteration; in the six bagged runs no fix of ~4,500 was more than 6 m from truth. Bag every
+tier (`BAG=1`, keep bag2) and check with `an6.py` until it recurs.
+
+**58. Simplified for teaching (2026-12-07), replacing notes 50, 54 and 55's extra mechanisms.**
+Each of those fixes was correct, but together they made the solution files hard to explain in
+12 hours. What the code does now:
+- `target_tracker`: one restart rule. If measurements keep arriving and the gate has rejected
+  every one of them for 1 s, the track is dropped; the next measurement starts a new one. The
+  two-agree check (`restart_agree`) is gone. Whether note 57's bad restart can still happen is
+  what the 2026-12-07 validation checks.
+- `mission_manager` LOST: hold where the track was lost, with the heading it had, sweep the
+  gimbal for `scan_s`, then RTL. The separate coast phase (`coast_seconds`) is gone: the filter
+  already coasts, and FOLLOW keeps flying on its prediction until the track itself is lost.
+- The gimbal-at-its-yaw-limit handover (`/gimbal/saturated` → `/guidance/yaw_rate`) is gone from
+  `gimbal_pointer` and `follow_guidance`. The aircraft already points its nose at the target, so
+  the gimbal is never near its ±135° limit in the capstone; the path was untested code. The sim
+  still publishes `/gimbal/saturated`.
+- `capstone.launch.py real:=true` replaces the separate field settings: wall clock, 5 m/s,
+  10 m floor, 50 m fence, no automatic arming, no scorer.
+- `make_skeletons.py` renamed `*_solution` only in some files, so the capstone skeleton's launch
+  file started the *solution* nodes and a student's own code never ran. It now renames every
+  occurrence.
+
+**59. Day 2 lab commands, measured in this SITL (2026-12-07).**
+- `failure gps off` does nothing in Gazebo: "Timeout waiting for ack", `fix_type` stays 3. Use
+  `param set EKF2_GPS_CTRL 0` instead. In Hold, with no RC, that triggers the failsafe: it
+  descends (`nav_state` 12) and lands. `param set EKF2_GPS_CTRL 7` restores it.
+- Position mode is refused: `COM_RC_IN_MODE` is 4 (no RC). Hover in Hold after `commander
+  takeoff`.
+- `MC_ROLLRATE_P` at 3× or 5× the default (0.15) shows nothing (roll-rate rms 0.003 rad/s). At
+  1.5 (10×) the aircraft shakes on that axis (rms 0.55 rad/s) and recovers as soon as the gain is
+  set back. Day 2 Lab 1d uses 1.5.
+- Live values in this SITL: `MC_ROLL_P` 4.0, `MPC_XY_VEL_P_ACC` 1.8, `NAV_DLL_ACT` 0,
+  `COM_LOW_BAT_ACT` 3, `GF_ACTION` 2, `MPC_THR_HOVER` 0.60. `COM_POSCTL_NAVL` does not exist in
+  v1.17.

@@ -117,6 +117,9 @@ def generate_launch_description():
         Node(
             package="robot_state_publisher", executable="robot_state_publisher",
             name="robot_state_publisher", output="screen",
-            parameters=[{"robot_description": urdf, "use_sim_time": use_sim_time}],
+            # 50 Hz, not the default 20: the gimbal's TF is what the locator
+            # waits for at every image stamp, and INTERFACES.md promises 50 Hz.
+            parameters=[{"robot_description": urdf, "use_sim_time": use_sim_time,
+                         "publish_frequency": 50.0}],
         ),
     ])

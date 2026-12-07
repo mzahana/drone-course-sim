@@ -5,7 +5,7 @@ the ground, with a covariance.
 Your tasks:
     TODO 1  Turn the detection's centre pixel into a unit ray
     TODO 2  Intersect the ray with the ground plane
-    TODO 3  Build the covariance of the ground position
+    TODO 3  How large is the error?
 Search this file for 'TODO' -- you only need to edit between the
 ADD YOUR CODE BELOW / END OF YOUR CODE lines.
 
@@ -15,7 +15,7 @@ What happens to each detection:
       -> unit ray in the camera optical frame        TODO 1  (slides: step 1)
       -> the same ray in map                         given: TF lookup
       -> point where the ray meets the ground plane  TODO 2  (slides: step 2)
-      -> covariance of that point                    TODO 3  (slides: step 4)
+      -> how large its error is (covariance)         TODO 3  (slides: step 3)
       -> published on /target/estimate
 
 Four facts the code relies on:
@@ -28,7 +28,7 @@ Four facts the code relies on:
 2. The transform is looked up at the IMAGE's timestamp, not at "now".
    The gimbal reports its pose at 50 Hz and the image arrives 50-150 ms
    later. During a 30 deg/s gimbal turn, "now" is about 3 deg off, which is
-   1.6 m on the ground at 30 m slant range.
+   1.1 m on the ground at the capstone's 21.5 m range.
 
 3. The ray r has length 1. So lam, the distance along the ray to the ground,
    is also the slant range (the camera-to-target distance). The position
@@ -36,10 +36,10 @@ Four facts the code relies on:
 
 4. The error on the ground is not circular. An angle error along the line
    of sight is stretched by 1/sin(theta), where theta is the look-down
-   angle. An angle error across the line of sight is not stretched. At
-   20 deg look-down, 1/sin(20 deg) is about 3. If you report a circular
-   error, the filter will trust the along-range direction about 3 times
-   too much.
+   angle. An angle error across the line of sight is not stretched. At the
+   capstone's 34 deg look-down, 1/sin(34 deg) is about 1.8. If you report a
+   circular error, the filter will trust the along-range direction about
+   1.8 times too much.
 """
 import math
 
@@ -195,23 +195,27 @@ class TargetLocator(Node):
         # ======================= END OF YOUR CODE ==========================
 
         # ------------------------------------------------------------------
-        # TODO 3: Build the covariance of the ground position
+        # TODO 3: How large is the error?
         #   - lam is the slant range, so the error across the line of sight
         #     is sigma_cross = lam * self.sigma_angle (metres).
-        #   - Along the line of sight the error is larger:
-        #     sigma_along = sigma_cross / sin(theta), where theta is the
-        #     look-down angle and sin(theta) = -r[2]. Keep sin(theta) >= 1e-3.
-        #   - That gives the matrix diag(sigma_along^2, sigma_cross^2) in axes
-        #     that point along and across the ray. Rotate it by the ray's
-        #     ground bearing az = atan2(r[1], r[0]) to get the map entries
-        #     cxx, cyy and cxy.
-        #   - The code after this block also uses sigma_along, sigma_cross and
-        #     az (for the RViz ellipse), so use those names.
-        #   - Tip: start with a circular error, look at the ellipse in RViz at
-        #     a shallow look angle, then add the stretch.
+        #   - Along the line of sight it is larger:
+        #     sigma_along = sigma_cross / sin_theta, where theta is the
+        #     look-down angle: sin_theta = -r[2], kept >= 1e-3.
+        #   - Tip: first set sigma_along = sigma_cross (a circle), look at the
+        #     ellipse in RViz at a shallow look angle, then add the stretch.
         # ======================= ADD YOUR CODE BELOW =======================
-        raise NotImplementedError("TODO 3 in target_locator.py: Build the covariance of the ground position")  # delete this line and write your code here
+        raise NotImplementedError("TODO 3 in target_locator.py: How large is the error?")  # delete this line and write your code here
         # ======================= END OF YOUR CODE ==========================
+
+        # Given: turn the two sigmas into the map covariance (cxx, cyy, cxy).
+        # The error ellipse is long along the ray's ground direction az and
+        # narrow across it; these three lines rotate it into map x and y.
+        az = math.atan2(r[1], r[0])                # ground direction of the ray
+        ca, sa = math.cos(az), math.sin(az)
+        a2, c2 = sigma_along ** 2, sigma_cross ** 2
+        cxx = a2 * ca * ca + c2 * sa * sa
+        cyy = a2 * sa * sa + c2 * ca * ca
+        cxy = (a2 - c2) * ca * sa
 
         out = PoseWithCovarianceStamped()
         out.header.stamp = msg.header.stamp        # the image's time, not now
@@ -262,10 +266,15 @@ class TargetLocator(Node):
 
 
 def main():
+    from rclpy.executors import MultiThreadedExecutor
     rclpy.init()
     node = TargetLocator()
+    # Two threads, not rclpy.spin(node): _on_detections waits for the
+    # transform, and with one thread no /tf message could arrive meanwhile.
+    executor = MultiThreadedExecutor(num_threads=2)
+    executor.add_node(node)
     try:
-        rclpy.spin(node)
+        executor.spin()
     except KeyboardInterrupt:
         pass
     node.destroy_node()

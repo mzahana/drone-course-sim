@@ -25,6 +25,16 @@ schedule rather than a student having to stage it by hand.
 
 The target is commanded in its own body frame: linear.x forward, angular.z yaw
 rate. That is what a car does, and it keeps the route readable.
+
+The route below is written as speed steps (drive, slow for the turn, stop),
+but what is published is rate-limited to max_accel and max_yaw_accel. The
+Gazebo velocity controller applies a command at once, so without the limit the
+car went from rest to 3 m/s in one 50 ms tick (about 6 g) and stopped dead
+from 3 m/s. Nothing on wheels does that, it looks wrong on screen, and it is
+an unfair test of a tracker whose model is "speed changes slowly". Measured
+before the limit: at tier 1 the car set off just after FOLLOW began, the
+reference tracker's gate rejected every measurement for the next 5 s and the
+track was dropped.
 """
 import math
 
@@ -63,7 +73,15 @@ class TargetRoute(Node):
         # 25.4/85 -- a number about a follower that was never given a target.
         self.declare_parameter("start_altitude", 5.0)    # m, aircraft airborne
         self.declare_parameter("start_delay", 5.0)       # s, after that
-        self.declare_parameter("blackout_every", 25.0)
+        self.declare_parameter("max_accel", 2.0)         # m/s^2, speeding up and braking
+        self.declare_parameter("max_yaw_accel", 0.5)     # rad/s^2, into and out of a turn
+        # Blackout period. 0 = 7/6 of the tier 2+ route cycle (29.96 s), so
+        # each blackout lands a sixth of a lap further round the circuit than
+        # the one before: on the straights, in the corner, braking for the
+        # stop and pulling away from it. A period close to the cycle does the
+        # opposite: 25 s against the 25.68 s cycle put all six blackouts of a
+        # run on the stop, and tier 3 never tested coasting anywhere else.
+        self.declare_parameter("blackout_every", 0.0)
         self.declare_parameter("blackout_length", 3.0)
 
         self.tier = int(self.get_parameter("tier").value)
@@ -75,7 +93,13 @@ class TargetRoute(Node):
         self.start_delay = float(self.get_parameter("start_delay").value)
         self.start_altitude = float(self.get_parameter("start_altitude").value)
         self.bo_every = float(self.get_parameter("blackout_every").value)
+        if self.bo_every <= 0.0:
+            self.bo_every = self._cycle() * 7.0 / 6.0
         self.bo_len = float(self.get_parameter("blackout_length").value)
+        self.max_accel = float(self.get_parameter("max_accel").value)
+        self.max_yaw_accel = float(self.get_parameter("max_yaw_accel").value)
+        self.v = 0.0     # speed and yaw rate actually published (rate-limited)
+        self.w = 0.0
 
         self.pub = self.create_publisher(Twist, "/target/cmd_vel", 10)
         self.pub_bo = self.create_publisher(Float64, "/detector/blackout", 10)
@@ -132,6 +156,11 @@ class TargetRoute(Node):
             return self.speed, 0.0
         return self.speed * 0.4, self.turn_rate
 
+    def _cycle(self):
+        """Seconds for one lap of the tier 2+ circuit (see _phase)."""
+        return (2.0 * 0.6 * self.leg + (math.pi / 2.0) / self.turn_rate
+                + self.stop)
+
     def _phase(self):
         """Tier 2+: drive, corner, drive, stop -- a bounded circuit.
 
@@ -154,6 +183,10 @@ class TargetRoute(Node):
             return self.speed, 0.0
         return 0.0, 0.0          # stopped: v_hat is undefined, on purpose
 
+    @staticmethod
+    def _slew(current, target, max_step):
+        return current + max(-max_step, min(max_step, target - current))
+
     def update(self):
         self.t += self.dt
 
@@ -164,19 +197,25 @@ class TargetRoute(Node):
             self.pub.publish(Twist())     # hold still until the aircraft is up
             return
 
-        cmd = Twist()
         if self.tier == 0:
-            pass                                   # stationary
+            v, w = 0.0, 0.0                        # stationary
         elif self.tier == 1:
             v, w = self._out_and_back()
-            cmd.linear.x, cmd.angular.z = v, w
         else:
             v, w = self._phase()
-            cmd.linear.x, cmd.angular.z = v, w
 
+        self.v = self._slew(self.v, v, self.max_accel * self.dt)
+        self.w = self._slew(self.w, w, self.max_yaw_accel * self.dt)
+        cmd = Twist()
+        cmd.linear.x, cmd.angular.z = self.v, self.w
         self.pub.publish(cmd)
 
-        if (self.tier >= 3 and self.t > self._t_start()
+        # The first blackout comes one full period AFTER the target sets off,
+        # not on the same tick. A blackout tests coasting on a velocity
+        # estimate; at set-off the tracker has only ever seen a parked car, so
+        # it coasts at zero speed while the car drives out of frame, and the
+        # run fails in a way no follower can avoid. Measured that way: 19.1/85.
+        if (self.tier >= 3 and self.t >= self._t_start() + self.bo_every
                 and self.t - self.last_blackout >= self.bo_every):
             self.last_blackout = self.t
             self.pub_bo.publish(Float64(data=self.bo_len))

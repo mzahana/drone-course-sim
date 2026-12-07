@@ -43,40 +43,57 @@ target, put it behind the camera, and lost it.
 
 ## Run it
 
+Four terminals, each opened with `./run.sh`. Start your code *before* you switch to
+Offboard: PX4 only accepts Offboard while setpoints are already arriving.
+
 ```bash
-course sim                                   # 1
-course bringup tier:=1                       # 2
-                                             # 3
+# terminal 1: the simulator
+course sim
+
+# terminal 2: the car and the rest of the ROS 2 side
+course bringup tier:=1
+
+# terminal 3: Lab 4 (eyes) and Lab 5 (filter and guidance)
 cd ~/shared_volume/ros2_ws && colcon build --packages-select lab4_perception lab5_follow
 source install/setup.bash
 ros2 launch lab4_perception lab4.launch.py &
 ros2 launch lab5_follow lab5.launch.py
+
+# back in terminal 1, at the PX4 prompt: take off to 12 m, then hand over to your code
+pxh> param set MIS_TAKEOFF_ALT 12
+pxh> commander takeoff
+pxh> commander mode offboard
 ```
 
-## Acceptance test — the feedforward experiment
+The drone moves to 18 m behind the car and follows it. To stop, type `commander mode
+auto:loiter` (it hovers) or `commander land` in terminal 1.
 
-This is the measurement the lab exists for. Fly the same tier-1 run twice:
+## Acceptance test: the feedforward experiment
+
+This is the measurement the lab exists for. Fly the same tier-1 run twice, once with each
+setting (Ctrl-C the Lab 5 launch, start it again, and switch to Offboard again):
 
 ```bash
 ros2 launch lab5_follow lab5.launch.py feedforward:=false
 ros2 launch lab5_follow lab5.launch.py feedforward:=true
 ```
 
-and score each:
+and score each, in a fifth terminal, once the drone is following:
 
 ```bash
-ros2 run drone_course_sim scoring_node.py --ros-args -p duration:=90.0 -p tier:=1
+course score 1 90
 ```
 
-Without the feedforward you should measure a steady-state lag of about `v_T / MPC_XY_P` — about
-3.2 m behind a 3 m/s target. With it, the lag should go to roughly zero. Report both numbers;
-"it looked better" is not a result.
+Compare the **mean error** on the "Time on station" line. Without the feedforward the drone
+trails about `v_T / MPC_XY_P` behind where it should be: about 3.2 m behind a 3 m/s car. With
+it, most of that lag goes away. Report both numbers; "it looked better" is not a result.
 
 The default geometry is 12 m altitude and 18 m standoff — a 34° look-down. That angle was chosen
 by the **detector**, not by the geometry: measured confidence is 0.51 at 40° down, 0.27 at 50°,
-and nothing at all past 60°, because COCO contains almost no vehicles photographed from above.
-Flying shallower costs accuracy (the along-range error is amplified by `1/sin θ`) and buys
-detections, which is the right trade — an accurate fix you never get is worth nothing.
+and nothing at all past 60°, because the photos the detector was trained on show almost no
+vehicles from above.
+Flying at a shallower angle is less accurate (the along-range error is stretched by
+`1/sin θ`) but keeps the detections coming. A fix you never get is worth nothing.
 
 Then try tier 3, which blacks the detector out on a schedule:
 
@@ -94,8 +111,8 @@ last valid heading and use it while the target is stopped; do not divide by a sp
 zero. This happens on every tier-2 run.
 
 And when you have never had a heading at all, hold the bearing you are already on at distance
-`d` — do **not** sit directly overhead. Overhead throws away the look angle the whole error
-model is built on, and a nadir view of a vehicle is one the detector was never trained on:
+`d` — do **not** sit directly overhead. Looking straight down, the detector does not
+recognise the vehicle:
 measured, detections went to zero while the aircraft hovered over a truck in plain sight.
 
 **R must come from the measurement, not from a constant.** Lab 4 publishes a real covariance;
@@ -108,5 +125,5 @@ travel as well as its magnitude.
 
 ## Going further
 
-Turn the Mahalanobis gate off and publish a false detection somewhere across the field. Watch
+Turn the gate off (set `gate_chi2` very large) and publish a false detection somewhere across the field. Watch
 what one bad measurement does to a filter with no gate.
