@@ -755,3 +755,22 @@ lets the reference lag a car that brakes or turns. A smaller tau buys it back an
 with it; 1.5 s is the trade chosen, because a steady image is what the course is about. LOST
 7 times in 5 tier-2 runs and 12 in 5 tier-3 runs (5 and 10 before), every one reacquired: no
 RTL in 14 runs (one before).
+
+**64. 60 km/h, and the desert road (2026-12-08).** On course_world's circle (tier 2 route, no
+legs, 16.7 m/s) the reference follower still fails at 60 km/h, as before notes 60-62: as the
+car sets off the aircraft overshoots it, brakes, falls 50 m behind and loses it (LOST, RTL).
+The circle is the hard case: it starts in a turn, and the turn never ends. On the desert road
+(`worlds/desert_world.sdf`, `road_route_node.py`, 60 km/h, 150 m turns) the same follower held
+the car for the whole 100 s take: 17-24 m behind, track error 1-4 m, 10 detections/s, target
+within ±29 px sideways and ±25 px vertically in the image (std), no LOST. That take used the
+promo launch, not the course defaults: `max_speed` 22 m/s, `MPC_XY_VEL_MAX` 20, `smooth_tau`
+0.5 s (1.5 s adds too much lag at this speed), tracker `accel_sigma` 4.0, and a 700 m fence.
+The first desert take broke off at 300 m from home: the promo fence was 300 m and the guidance
+clamps the reference to it, exactly as it should.
+Two things found on the way: `gz_env.sh` reads unset variables, so `course sim desert` turns
+`set -u` off around it; and OBJ meshes without normals render white in Gazebo, whatever the
+SDF material says, so make_desert.py writes face normals.
+Once, a fresh `fast60.sh` run came up with MAVROS never connecting: PX4 reported its onboard
+link sending, nothing arrived on UDP 14540, and restarting bringup did not help. A full
+`course stop --all` and restart did. Not reproduced since; if it recurs, check
+`px4-mavlink status` (rx 0 B/s) before anything else.

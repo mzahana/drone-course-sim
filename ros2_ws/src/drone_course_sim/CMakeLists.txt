@@ -25,6 +25,7 @@ install(PROGRAMS
   scripts/vehicle_tf_node.py
   scripts/detector_node.py
   scripts/target_route_node.py
+  scripts/road_route_node.py
   scripts/scenario_test.py
   scripts/scoring_node.py
   DESTINATION lib/${PROJECT_NAME})

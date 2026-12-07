@@ -123,7 +123,9 @@ docker/
   scripts/entrypoint.sh   sources ROS, PX4 paths and the student workspace
 models/                   the course aircraft, gimbal, ground target and ground
   course_ground/          textured field; make_ground.py regenerates it
+  course_desert/          desert road scenery; make_desert.py regenerates it
 worlds/course_world.sdf   the course world
+worlds/desert_world.sdf   demonstration world: `course sim desert`
 px4/airframes/            the course airframe, with the SITL-only parameters
 ros2_ws/src/
   drone_course_sim/       given infrastructure: bridges, TF, detector, gimbal,

@@ -1,0 +1,75 @@
+<?xml version="1.0" ?>
+<sdf version="1.9">
+  <model name="course_desert">
+    <static>true</static>
+    <link name="link">
+
+      <!-- The only collision: the flat plane at z = 0, as in course_ground.
+           Road, dunes and props are visual only. The dunes are flat near the
+           road and the pad (see make_desert.py), so nothing can touch one. -->
+      <collision name="collision">
+        <geometry>
+          <plane><normal>0 0 1</normal><size>1 1</size></plane>
+        </geometry>
+      </collision>
+
+      <visual name="sand">
+        <geometry><mesh><uri>model://course_desert/meshes/ground.obj</uri></mesh></geometry>
+        <material>
+          <ambient>0.6 0.6 0.6 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <pbr><metal>
+            <albedo_map>model://course_desert/materials/textures/sand.jpg</albedo_map>
+            <roughness>0.95</roughness><metalness>0.0</metalness>
+          </metal></pbr>
+        </material>
+        <cast_shadows>false</cast_shadows>
+      </visual>
+
+      <visual name="road">
+        <geometry><mesh><uri>model://course_desert/meshes/road.obj</uri></mesh></geometry>
+        <material>
+          <ambient>0.6 0.6 0.6 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+          <specular>0.1 0.1 0.1 1</specular>
+          <pbr><metal>
+            <albedo_map>model://course_desert/materials/textures/road.jpg</albedo_map>
+            <roughness>0.8</roughness><metalness>0.0</metalness>
+          </metal></pbr>
+        </material>
+        <cast_shadows>false</cast_shadows>
+      </visual>
+
+      <!-- Props, one visual per kind: Gazebo ignores OBJ material colours. -->
+      <visual name="rocks">
+        <geometry><mesh><uri>model://course_desert/meshes/rocks.obj</uri></mesh></geometry>
+        <material>
+          <ambient>0.42 0.27 0.17 1</ambient>
+          <diffuse>0.42 0.27 0.17 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <pbr><metal><roughness>0.9</roughness><metalness>0.0</metalness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="shrubs">
+        <geometry><mesh><uri>model://course_desert/meshes/shrubs.obj</uri></mesh></geometry>
+        <material>
+          <ambient>0.22 0.24 0.11 1</ambient>
+          <diffuse>0.22 0.24 0.11 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <pbr><metal><roughness>1.0</roughness><metalness>0.0</metalness></metal></pbr>
+        </material>
+      </visual>
+      <visual name="posts">
+        <geometry><mesh><uri>model://course_desert/meshes/posts.obj</uri></mesh></geometry>
+        <material>
+          <ambient>0.85 0.85 0.82 1</ambient>
+          <diffuse>0.85 0.85 0.82 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+          <pbr><metal><roughness>0.6</roughness><metalness>0.0</metalness></metal></pbr>
+        </material>
+      </visual>
+
+    </link>
+  </model>
+</sdf>

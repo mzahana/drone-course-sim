@@ -178,6 +178,12 @@ COPY --chown=${USERNAME}:${USERNAME} models/x500_course_gimbal ${PX4_DIR}/Tools/
 COPY --chown=${USERNAME}:${USERNAME} models/course_target_vehicle ${PX4_DIR}/Tools/simulation/gz/models/course_target_vehicle
 COPY --chown=${USERNAME}:${USERNAME} models/course_ground ${PX4_DIR}/Tools/simulation/gz/models/course_ground
 COPY --chown=${USERNAME}:${USERNAME} models/course_landing_pad ${PX4_DIR}/Tools/simulation/gz/models/course_landing_pad
+COPY --chown=${USERNAME}:${USERNAME} models/course_desert ${PX4_DIR}/Tools/simulation/gz/models/course_desert
+# The desert world goes in its own directory, NOT gz/worlds: it is named
+# course_world inside (see the file), and a copy in gz/worlds would get a make
+# target of its own at the next PX4 configure that starts PX4 on a world name
+# that does not exist. `course sim desert` starts it directly.
+COPY --chown=${USERNAME}:${USERNAME} worlds/desert_world.sdf ${PX4_DIR}/Tools/simulation/gz/course_worlds/desert_world.sdf
 RUN M=${PX4_DIR}/Tools/simulation/gz/models \
     && python3 -c "import xml.dom.minidom as m, sys; \
 [m.parse(f) for f in sys.argv[1:]]; print('course SDF xml ok')" \
@@ -185,8 +191,10 @@ RUN M=${PX4_DIR}/Tools/simulation/gz/models \
          $M/course_gimbal/model.sdf $M/x500_course_gimbal/model.sdf \
          $M/course_target_vehicle/model.sdf $M/course_landing_pad/model.sdf \
          ${PX4_DIR}/Tools/simulation/gz/worlds/course_world.sdf \
+         $M/course_desert/model.sdf ${PX4_DIR}/Tools/simulation/gz/course_worlds/desert_world.sdf \
     && ! grep -rhoE 'model://[a-z0-9_]+' $M/course_x500_base $M/course_x500 \
          $M/course_gimbal $M/x500_course_gimbal $M/course_target_vehicle $M/course_landing_pad \
+         $M/course_desert \
          | sort -u | grep -v '^model://course' \
     && echo 'course models are self-contained'
 

@@ -181,6 +181,20 @@ sim() {
     if [ -n "${GPU_RENDER}" ]; then echo "Rendering on the GPU: ${GPU_RENDER}"
     else echo "No GPU in this container: Gazebo renders in software (check the real-time factor)"; fi
     cd "$PX4_DIR" || exit 1
+    if [ "${1:-}" = "desert" ]; then
+        # The desert world is also NAMED course_world (see the note at the top
+        # of desert_world.sdf), so nothing on the ROS side changes. Gazebo is
+        # started on it here first; PX4 finds a world already running and
+        # attaches to it instead of starting course_world.sdf.
+        echo "Starting Gazebo on the desert world..."
+        ( set +u   # gz_env.sh reads unset variables
+          . build/px4_sitl_default/rootfs/gz_env.sh
+          gz sim --verbose=1 -r -s "$PX4_DIR/Tools/simulation/gz/course_worlds/desert_world.sdf" &
+          [ -z "${HEADLESS:-}" ] && gz sim -g > /dev/null 2>&1 & )
+        until gz topic -l 2>/dev/null | grep -q "^/world/course_world/clock"; do sleep 1; done
+    elif [ -n "${1:-}" ]; then
+        echo "usage: course sim [desert]"; return 1
+    fi
     make px4_sitl gz_x500_course_gimbal_course_world
 }
 
@@ -433,14 +447,16 @@ case "${1:-help}" in
     log|logs) logs ;;
     rviz) rviz_up ;;
     init)   init ;;
-    sim)    sim ;;
+    sim)    shift; sim "$@" ;;
     mavros) shift; mavros_up "$@" ;;
     *) cat <<USAGE
 usage: course <command>
 
   doctor    check that everything needed is installed and working
   init      create your ROS 2 workspace in the shared volume
-  sim       start PX4 SITL + Gazebo with the course gimbal
+  sim [desert]  start PX4 SITL + Gazebo with the course gimbal; desert
+            = the demonstration world, a road (drive it with
+            ros2 run drone_course_sim road_route_node.py)
   stop [--all]  stop everything bringup started; --all stops the simulator too
   bringup [T]  start MAVROS, the gz bridges, the TF tree and the target
             route; T = tier 0-3 (default 1), which picks the route
