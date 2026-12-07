@@ -92,6 +92,12 @@ class FollowGuidance(Node):
         # the target every time the target turns, and the aircraft chases it.
         # 2 s of smoothing adds a little lag on real turns.
         self.declare_parameter("heading_tau", 2.0)      # s
+        # What we send to PX4 is smoothed with time constant smooth_tau. The
+        # track jumps a little at every detection (10 Hz), and PX4 follows
+        # each jump at once by tilting the aircraft: measured, the aircraft
+        # rocked +/-7 deg at 3 m/s and +/-15 deg at 8 m/s, which swings the
+        # camera and makes the target wobble in the image.
+        self.declare_parameter("smooth_tau", 1.5)       # s
         self.declare_parameter("start_enabled", True)   # the capstone starts it disabled
 
         g = lambda n: self.get_parameter(n).value    # short name for reading a parameter
@@ -104,11 +110,13 @@ class FollowGuidance(Node):
         self.track_timeout = float(g("track_timeout"))
         self.min_speed = float(g("min_speed_for_heading"))
         self.heading_tau = float(g("heading_tau"))
+        self.smooth_tau = float(g("smooth_tau"))
         self.enabled = bool(g("start_enabled"))
 
         self.track = None          # (t, x, y, vx, vy) of the target, in map
         self.pose = None           # aircraft position (ENU, m)
         self.heading = None        # last valid unit heading of the target (kept when it stops)
+        self.cmd = None            # smoothed (px, py, vx, vy, tx, ty): reference, velocity, target
 
         self.sp = self.create_publisher(PositionTarget, "/mavros/setpoint_raw/local", 10)
         self.pub_des = self.create_publisher(PoseStamped, "/guidance/reference", 1)
@@ -143,9 +151,11 @@ class FollowGuidance(Node):
 
     def _tick(self):
         if not self.enabled or self.pose is None or self.track is None:
+            self.cmd = None
             return
         t, tx, ty, tvx, tvy = self.track
         if self._now() - t > self.track_timeout:
+            self.cmd = None
             return              # old track: publish nothing rather than guess
 
         # --- the reference point ------------------------------------------
@@ -217,6 +227,26 @@ class FollowGuidance(Node):
         vy = tvy if self.use_ff else 0.0
         vz = 0.0
 
+        # Smooth the command: the same "move a fraction dt / tau of the way"
+        # as the heading above. The reference point and the target position
+        # are also moved forward at the target's smoothed velocity every
+        # tick, so they keep up with a moving target instead of lagging tau
+        # seconds behind it.
+        if self.cmd is None:
+            self.cmd = [px, py, vx, vy, tx, ty]
+        else:
+            a = min(1.0, self.dt / self.smooth_tau)
+            cx, cy, cvx, cvy, ctx, cty = self.cmd
+            cvx += a * (vx - cvx)
+            cvy += a * (vy - cvy)
+            mx, my = tvx * self.dt, tvy * self.dt      # how far the target moves per tick
+            cx += mx + a * (px - cx - mx)
+            cy += my + a * (py - cy - my)
+            ctx += mx + a * (tx - ctx - mx)
+            cty += my + a * (ty - cty - my)
+            self.cmd = [cx, cy, cvx, cvy, ctx, cty]
+        px, py, vx, vy, tx_s, ty_s = self.cmd
+
         # --- the safety limits, applied after the law so they always win ---
         # ------------------------------------------------------------------
         # TODO 2: Apply the safety limits
@@ -238,9 +268,11 @@ class FollowGuidance(Node):
             px, py = px * self.fence / r, py * self.fence / r
         # ======================= END OF YOUR CODE ==========================
 
-        # Point the nose at the target. This keeps the target near the
-        # middle of the gimbal's yaw range.
-        yaw = math.atan2(ty - self.pose.y, tx - self.pose.x)
+        # Point the nose at the (smoothed) target. This keeps the target near
+        # the middle of the gimbal's yaw range. The gimbal does the fast
+        # pointing; if the nose also chased every jump of the track, both
+        # would correct the same error at once and the camera overshoots.
+        yaw = math.atan2(ty_s - self.pose.y, tx_s - self.pose.x)
 
         m = PositionTarget()
         m.header.stamp = self.get_clock().now().to_msg()

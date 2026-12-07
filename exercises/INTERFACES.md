@@ -63,6 +63,11 @@ student code.
 | Pitch | −90° to +25° | yes |
 | Yaw | ±135° | yes |
 
+The gimbal is **stabilised**, like the A8 mini: commanded pitch is measured from the **horizon**
+and held there while the aircraft pitches and rolls; yaw is measured from the **nose**.
+`/gimbal/attitude` reports the joint angles, relative to the airframe, so its pitch differs from
+the commanded pitch by the aircraft's own tilt. Use TF (`camera_optical_frame`) for geometry.
+
 `Vector3` is always `x`=roll, `y`=pitch, `z`=yaw, in **radians**. A rate command that stops
 arriving is treated as zero after 0.3 s — the watchdog is deliberate, so a crashed node parks
 the gimbal instead of leaving it slewing.

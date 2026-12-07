@@ -328,8 +328,7 @@ Scores at the end, 180-second runs, reference solution:
 Re-measured 2026-12-07 on the `:jazzy-gpu` image, after the fixes in spike notes 48-57 and the
 simplification of note 58 (one tracker restart rule, LOST = hold, sweep, RTL, no yaw-limit
 handover). Headless, real-time factor 0.98-1.00; mean of 2 runs at tiers 0-1, 5 at tiers 2-3.
-These are the numbers now quoted in the capstone README, the rubric, the day 4 deck and the
-proposal:
+These were the quoted numbers until the 2026-12-08 re-validation below:
 
 | tier | on station | estimate RMS | kept in frame | automated total | runs |
 |---|---|---|---|---|---|
@@ -338,7 +337,21 @@ proposal:
 | 2 corners and stops | 70% | 2.0 m | 95% | 73.8 / 85 | 69.8, 74.8, 75.6, 73.7, 75.2 |
 | 3 plus blackouts | 64% | 2.7 m | 91% | 69.5 / 85 | 68.4, 68.8, 68.4, 69.9, 72.2 |
 
-Tier 0 run 2 had a steady 3.2 m offset in every fix (no outliers, no restarts). Most likely the
+**Superseded 2026-12-08** by the re-validation after spike notes 60-62 (10 Hz detector,
+stabilised gimbal, smoothed guidance); same 14-run protocol. These are now the quoted numbers:
+
+| tier | on station | estimate RMS | kept in frame | automated total | runs |
+|---|---|---|---|---|---|
+| 0 stationary | 100% | 1.1 m | 100% | 85.0 / 85 | 85.0, 85.0 |
+| 1 out and back | 42% | 1.4 m | 100% | 67.5 / 85 | 67.8, 67.2 |
+| 2 corners and stops | 65% | 1.8 m | 98% | 73.0 / 85 | 75.1, 73.8, 70.4, 71.7, 74.1 |
+| 3 plus blackouts | 61% | 2.5 m | 95% | 69.5 / 85 | 72.8, 68.1, 68.2, 66.0, 72.3 |
+
+Totals are unchanged within the spread; estimation and framing improved, time on station lost
+about 5 points to `smooth_tau` (spike note 63). No RTL in 14 runs; LOST 7 times at tier 2 and
+12 at tier 3, all reacquired.
+
+Notes on the 2026-12-07 runs above: tier 0 run 2 had a steady 3.2 m offset in every fix (no outliers, no restarts). Most likely the
 simulator's heading error, which differs between starts, was larger in that run (not checked: the bag has no EKF2 yaw). It is
 the whole of the tier-0 drop from 84.9. One run of ten at tiers 2-3 went to RTL (tier 2 run 1:
 LOST, reacquired, LOST again 9 s later and the 12 s sweep did not find the car). The simpler

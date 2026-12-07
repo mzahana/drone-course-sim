@@ -203,15 +203,15 @@ straight-line target still scores meaningfully, which is what the tiers are for.
 > transcript — best of three, mean, or each tier reported separately.
 
 **What the reference solution scores**, over 180-second runs (mean of 2 runs at tiers 0–1, 5 at tiers 2–3; re-measured
-2026-12-07). This is the yardstick for "good",
+2026-12-08). This is the yardstick for "good",
 not a ceiling; all four are beatable and saying by how much belongs in your report.
 
 | tier | on station | estimate RMS | kept in frame | automated total |
 |---|---|---|---|---|
-| 0 stationary | 100% | 2.5 m | 99% | 82.2 / 85 |
-| 1 out and back | 47% | 1.5 m | 99% | 68.8 / 85 |
-| 2 corners and stops | 70% | 2.0 m | 95% | 73.8 / 85 |
-| 3 plus blackouts | 64% | 2.7 m | 91% | 69.5 / 85 |
+| 0 stationary | 100% | 1.1 m | 100% | 85.0 / 85 |
+| 1 out and back | 42% | 1.4 m | 100% | 67.5 / 85 |
+| 2 corners and stops | 65% | 1.8 m | 98% | 73.0 / 85 |
+| 3 plus blackouts | 61% | 2.5 m | 95% | 69.5 / 85 |
 
 Tier 1 scoring *lower* than tier 2 is not a mistake: its 180° U-turns swing the standoff point
 through a wider arc, and faster, than tier 2's 90° corners at half speed. Tier 3 has the worst

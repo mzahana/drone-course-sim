@@ -21,6 +21,14 @@ Interface (angles in radians, Vector3 is x=roll, y=pitch, z=yaw):
 
 Roll is not commandable, matching the A8 mini: it is a stabilisation axis.
 
+Stabilised, like the A8 mini. Commanded pitch is measured from the HORIZON and
+yaw from the aircraft's NOSE, and the joints are moved to hold that whatever
+the aircraft's roll and pitch. Without this the camera tilted with the
+airframe: following at 8 m/s the aircraft rocked +/-15 deg in pitch, and the
+target swung +/-300 px up and down the image although the gimbal loop was
+doing nothing wrong. The aircraft attitude comes from /mavros/imu/data, as the
+real gimbal's own IMU would give it.
+
 The rate input is watchdogged. If commands stop arriving the gimbal stops
 slewing rather than continuing until it hits a limit -- the exact failure a
 crashed tracker would otherwise cause.
@@ -32,13 +40,39 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy
 
 from geometry_msgs.msg import Vector3Stamped
-from sensor_msgs.msg import JointState
+from sensor_msgs.msg import Imu, JointState
 from std_msgs.msg import Float64
 
 # Joint names in the model, and which axis each one is.
 JOINT_YAW = "cgo3_vertical_arm_joint"
 JOINT_ROLL = "cgo3_horizontal_arm_joint"
 JOINT_PITCH = "cgo3_camera_joint"
+ROLL_LIMIT = math.radians(45.0)     # the roll joint's travel in the model
+
+
+def quat_to_rot(q):
+    """3x3 rotation matrix (nested tuples) of quaternion q."""
+    x, y, z, w = q.x, q.y, q.z, q.w
+    n = math.sqrt(x * x + y * y + z * z + w * w) or 1.0
+    x, y, z, w = x / n, y / n, z / n, w / n
+    return ((1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)),
+            (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)),
+            (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)))
+
+
+def rot_z(a):
+    c, s = math.cos(a), math.sin(a)
+    return ((c, -s, 0.0), (s, c, 0.0), (0.0, 0.0, 1.0))
+
+
+def rot_y(a):
+    c, s = math.cos(a), math.sin(a)
+    return ((c, 0.0, s), (0.0, 1.0, 0.0), (-s, 0.0, c))
+
+
+def matmul(A, B):
+    return tuple(tuple(sum(A[i][k] * B[k][j] for k in range(3)) for j in range(3))
+                 for i in range(3))
 
 
 class GimbalInterface(Node):
@@ -71,6 +105,7 @@ class GimbalInterface(Node):
         self.last_rate_msg = None
         self.measured = None
         self.sat = [0.0, 0.0, 0.0]
+        self.body = None           # aircraft attitude: 3x3 rotation, body (FLU) -> map (ENU)
 
         self.pub_pitch = self.create_publisher(Float64, "/gimbal/_gz/pitch", 10)
         self.pub_yaw = self.create_publisher(Float64, "/gimbal/_gz/yaw", 10)
@@ -83,6 +118,10 @@ class GimbalInterface(Node):
         # Joint states arrive over the gz bridge with sensor QoS.
         self.create_subscription(
             JointState, "/joint_states", self.on_joints,
+            QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT,
+                       history=HistoryPolicy.KEEP_LAST, depth=10))
+        self.create_subscription(
+            Imu, "/mavros/imu/data", self.on_imu,
             QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT,
                        history=HistoryPolicy.KEEP_LAST, depth=10))
 
@@ -108,6 +147,34 @@ class GimbalInterface(Node):
         if JOINT_PITCH in j:
             self.measured = j
 
+    def on_imu(self, msg: Imu):
+        self.body = quat_to_rot(msg.orientation)
+
+    # -- stabilisation -----------------------------------------------------
+    def joint_angles(self, pitch, yaw):
+        """Joint angles (pitch, roll, yaw) that point the camera `pitch` above
+        the horizon and `yaw` to the right of the nose, with the image level.
+
+        The joints, measured in this sim (base_link is x forward, z up):
+        yaw turns about -z, then roll about +x, then pitch about -y. So the
+        camera's rotation relative to the airframe is
+            J = Rz(-yaw_j) Rx(roll_j) Ry(-pitch_j).
+        We want the camera at  D = Rz(heading - yaw) Ry(-pitch)  in the map,
+        and the airframe is at B, so J must equal B^T D. The three angles are
+        read back out of that matrix.
+        """
+        if self.body is None:
+            return pitch, 0.0, yaw          # no attitude yet: unstabilised
+        B = self.body
+        heading = math.atan2(B[1][0], B[0][0])      # where the nose points
+        D = matmul(rot_z(heading - yaw), rot_y(-pitch))
+        Bt = tuple(zip(*B))                         # transpose = inverse
+        M = matmul(Bt, D)
+        yaw_j = -math.atan2(-M[0][1], M[1][1])
+        roll_j = math.asin(self._clamp(M[2][1], -1.0, 1.0))
+        pitch_j = -math.atan2(-M[2][0], M[2][2])
+        return pitch_j, roll_j, yaw_j
+
     # -- loop --------------------------------------------------------------
     def update(self):
         # Watchdog: a tracker that dies must not leave the gimbal slewing.
@@ -129,9 +196,10 @@ class GimbalInterface(Node):
         self.pitch_sp, self.yaw_sp = pitch, yaw
         self.sat = [0.0, sat_p, sat_y]
 
-        self.pub_pitch.publish(Float64(data=float(pitch)))
-        self.pub_yaw.publish(Float64(data=float(yaw)))
-        self.pub_roll.publish(Float64(data=0.0))
+        pitch_j, roll_j, yaw_j = self.joint_angles(pitch, yaw)
+        self.pub_pitch.publish(Float64(data=self._clamp(pitch_j, self.pitch_min, self.pitch_max)))
+        self.pub_yaw.publish(Float64(data=self._clamp(yaw_j, self.yaw_min, self.yaw_max)))
+        self.pub_roll.publish(Float64(data=self._clamp(roll_j, -ROLL_LIMIT, ROLL_LIMIT)))
 
         now = self.get_clock().now().to_msg()
         if self.measured:

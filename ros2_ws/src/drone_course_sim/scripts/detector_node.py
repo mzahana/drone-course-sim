@@ -30,7 +30,7 @@ import time
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 
 from cv_bridge import CvBridge
 from sensor_msgs.msg import Image
@@ -64,6 +64,14 @@ class Detector(Node):
         self.declare_parameter("imgsz", 960)
         self.declare_parameter("max_rate", 10.0)          # Hz
         self.declare_parameter("publish_annotated", True)
+        # How to subscribe to the camera. "reliable" for the simulator: the
+        # bridge publishes 2.7 MB images reliably, and a best-effort subscriber
+        # loses any image that misses one of its network packets. Measured:
+        # best-effort received 11.5 of 30 images/s and the detector ran at
+        # 6.7 Hz, not 10; reliable received 30.3/s. Set "best_effort" for a
+        # camera driver that publishes best-effort (ROS logs "incompatible QoS"
+        # and delivers nothing when the two do not match).
+        self.declare_parameter("image_qos", "reliable")
         # COCO classes worth chasing on the ground. Empty list = keep everything.
         self.declare_parameter("classes", ["person", "car", "truck", "bus", "motorcycle"])
 
@@ -89,8 +97,10 @@ class Detector(Node):
         self.pub_det = self.create_publisher(Detection2DArray, "/detections", 10)
         self.pub_img = (self.create_publisher(Image, "/detector/image_annotated", 1)
                         if self.annotate else None)
-        self.create_subscription(Image, "/camera/image_raw", self.on_image,
-                                 qos_profile_sensor_data)
+        image_qos = (QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+                     if self.get_parameter("image_qos").value == "reliable"
+                     else qos_profile_sensor_data)
+        self.create_subscription(Image, "/camera/image_raw", self.on_image, image_qos)
         self.create_subscription(Float64, "/detector/blackout", self.on_blackout, 10)
         self.create_timer(10.0, self._report)
 

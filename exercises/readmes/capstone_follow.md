@@ -76,18 +76,18 @@ no team can remove (most of it the simulator's own 5° yaw bias). A tighter tole
 you on the simulator's compass rather than on your work.
 
 **What the reference solution scores**, over 180-second runs (mean of 2 runs at tiers 0–1, 5 at
-tiers 2–3: 69.8–75.6 and 68.4–72.2), so you know what good looks like:
+tiers 2–3: 70.4–75.1 and 66.0–72.8), so you know what good looks like:
 
 | tier | on station | estimate RMS | kept in frame | automated total |
 |---|---|---|---|---|
-| 0 stationary | 100% | 2.5 m | 99% | 82.2 / 85 |
-| 1 out and back | 47% | 1.5 m | 99% | 68.8 / 85 |
-| 2 corners and stops | 70% | 2.0 m | 95% | 73.8 / 85 |
-| 3 plus blackouts | 64% | 2.7 m | 91% | 69.5 / 85 |
+| 0 stationary | 100% | 1.1 m | 100% | 85.0 / 85 |
+| 1 out and back | 42% | 1.4 m | 100% | 67.5 / 85 |
+| 2 corners and stops | 65% | 1.8 m | 98% | 73.0 / 85 |
+| 3 plus blackouts | 61% | 2.5 m | 95% | 69.5 / 85 |
 
 Tier 1 scores *lower than tier 2*, which is not a mistake: its 180° U-turns swing the standoff
 point through a wider arc, faster, than tier 2's 90° corners at half speed. Tier 3 has the worst
-estimate (2.7 m) — a blackout is the one thing a filter cannot see through,
+estimate (2.5 m) — a blackout is the one thing a filter cannot see through,
 only coast through.
 
 Beating these numbers is possible, and saying by how much belongs in your report.

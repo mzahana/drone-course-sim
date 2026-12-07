@@ -597,7 +597,7 @@ measured: clock minus image stamp is **4 ms** headless on the GPU, **36 ms** wit
 wall time since the last frame": frames arrive every 33 ms, the third lands at 99 ms and is
 skipped, so every fourth frame is used (7.6 Hz), less with jitter. It now compares image stamps
 with half a frame of slack, which gives every third frame, 10 Hz, also when the simulation is
-slower than real time. INTERFACES.md said the camera ran at ~25 Hz; it is 30.
+slower than real time. INTERFACES.md said the camera ran at ~25 Hz; it is 30. (It did not reach 10 Hz in practice: see note 60.)
 
 **50. The target accelerated at 6 g, and the tracker's gate locked the track out.** Tier 1,
 bag with ground truth: FOLLOW began with the target parked; the aircraft braked hard to open the
@@ -696,3 +696,62 @@ Each of those fixes was correct, but together they made the solution files hard 
 - Live values in this SITL: `MC_ROLL_P` 4.0, `MPC_XY_VEL_P_ACC` 1.8, `NAV_DLL_ACT` 0,
   `COM_LOW_BAT_ACT` 3, `GF_ACTION` 2, `MPC_THR_HOVER` 0.60. `COM_POSCTL_NAVL` does not exist in
   v1.17.
+
+**60. Note 49's fix did not give 10 Hz: the camera subscription lost most images (2026-12-07).**
+Measured on the GPU image with nothing else running: `/detections` at **6.7 Hz**, gaps up to
+0.64 s. Gazebo published the image at 30 Hz and `/camera/camera_info` ran at 30.3 Hz, but a
+best-effort subscriber to `/camera/image_raw` received **11.5 images/s**, raw or decoded alike,
+so it was not Python decode time. The bridge publishes the 2.7 MB image reliably; a
+best-effort reader drops any image that loses one network fragment. A reliable reader received
+30.3/s. The detector now subscribes reliably with depth 1 (`image_qos`, default `reliable`;
+`best_effort` for a field camera driver that publishes best-effort, where a mismatch shows as an
+"incompatible QoS" warning and no images). Measured after: 101 detections per 10 s.
+Every number before this note, including the 2026-12-07 validation in note 58, was measured with
+the detector at about 7 Hz.
+
+**61. The target wobbled in the image: the simulated gimbal was not a stabilised gimbal
+(2026-12-07).** Following at 8 m/s, the target swung ±300 px vertically and ±200 px sideways
+in the camera image at 0.3-0.6 Hz. Three separate faults, each measured:
+- **No stabilisation.** `gimbal_interface` set joint angles relative to the airframe and held
+  roll at 0, so the camera tilted with the aircraft: +13.7° of aircraft pitch put the target
+  216 px above centre. The A8 mini holds pitch and roll against the airframe. The node now
+  does too: commanded pitch is from the horizon, yaw from the nose, and the joint angles are
+  solved from the aircraft attitude (`/mavros/imu/data`, as the gimbal's own IMU would give).
+  Joint axes were measured in the running sim from TF, not read from the SDF: yaw about −z, then
+  roll about +x, then pitch about −y, with zero joints looking along the nose, level.
+- **Slow joints.** The stock PX4 torque PID (P 0.3-0.8, 0.3 N m limit) took 0.38 s to reach
+  63 % of a step and 1.5 s to settle. That lag inside the tracking loop (crossover 2 rad/s) left
+  about 35° of phase margin, and the loop rang at 0.3 Hz. The joints now take velocity commands,
+  20 rad/s per rad, up to 3 rad/s: 0.15 s to a 0.3 rad step, no overshoot.
+- **PX4 drove the same joints.** With `MNT_MODE_IN 4` / `MNT_MODE_OUT 2`, PX4's gimbal module
+  published its own setpoints to the Gazebo joint topics (`gz topic -i`: two publishers, one
+  of them the `px4` process). With fast joints the yaw jumped 2° between the two, 25 times a
+  second. The course airframe now sets `MNT_MODE_IN -1`: on the real aircraft the gimbal
+  belongs to the onboard computer, and PX4 never sees it.
+
+**62. The aircraft rocked while following, and the nose and the gimbal fought (2026-12-07).**
+Aircraft pitch varied ±7° at 3 m/s and ±15° at 8 m/s, at 0.3 Hz. The track velocity is off by
+0.3-0.5 m/s in that band and jumps at every detection; `follow_guidance` passed it straight to
+PX4, which does not smooth offboard setpoints, so the aircraft tilted to chase it. The camera
+position fixes are not the cause (0.01 m of along-track error per deg/s of pitch rate).
+`follow_guidance` now smooths what it sends (`smooth_tau` 1.5 s, given code, not a TODO): the
+reference point, the feedforward velocity and the target position used for yaw. Position terms
+are moved forward at the target's velocity every tick, so there is no lag at constant speed.
+The nose is pointed at the smoothed target: pointing it at the raw track made the nose and the
+gimbal correct the same error at once (camera heading wobble 3.8° against the aircraft's own
+2.3°). Smoothing the yaw angle itself was tried and rejected: in a steady turn it lags the
+bearing by ω·τ, 17° on the 30 km/h circle, and the camera then saw a landing leg.
+Result, 30 km/h circle, steady following: target within ±7 px of image centre vertically and
+±32 px sideways (standard deviation), against ±145 and ±91 px before notes 60-62.
+
+**63. Re-validation after notes 60-62 (2026-12-08).** 14 runs of 180 s on the GPU image, as in
+note 58 (2 runs at tiers 0-1, 5 at tiers 2-3). Automated totals 85.0 / 67.5 / 73.0 / 69.5,
+against 82.2 / 68.8 / 73.8 / 69.5 before: the same, within the run-to-run spread (tier 2
+70.4-75.1, tier 3 66.0-72.8). What moved is underneath. Estimate RMS fell at every tier (1.1 /
+1.4 / 1.8 / 2.5 m against 2.5 / 1.5 / 2.0 / 2.7) and kept-in-frame rose (100 / 100 / 98 / 95 %
+against 99 / 99 / 95 / 91), both from the 10 Hz detector and the steady camera. Time on station
+fell 5 points at tiers 1-3 (42 / 65 / 61 % against 47 / 70 / 64): that is `smooth_tau`, which
+lets the reference lag a car that brakes or turns. A smaller tau buys it back and the rocking
+with it; 1.5 s is the trade chosen, because a steady image is what the course is about. LOST
+7 times in 5 tier-2 runs and 12 in 5 tier-3 runs (5 and 10 before), every one reacquired: no
+RTL in 14 runs (one before).

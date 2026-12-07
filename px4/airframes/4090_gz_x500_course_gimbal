@@ -13,20 +13,14 @@ PX4_SIM_MODEL=${PX4_SIM_MODEL:=x500_course_gimbal}
 
 . ${R}etc/init.d-posix/airframes/4001_gz_x500
 
-# Gimbal: take commands over MAVLink, drive the simulated gimbal directly.
-param set-default MNT_MODE_IN 4
-param set-default MNT_MODE_OUT 2
-param set-default MNT_RC_IN_MODE 1
-
-param set-default MNT_MAN_ROLL 1
-param set-default MNT_MAN_PITCH 2
-param set-default MNT_MAN_YAW 3
-
-# Travel limits. Pitch is the one that matters for a downward-looking search:
-# the A8 mini reaches 90 deg down, and the course geolocation maths assumes it.
-param set-default MNT_RANGE_ROLL 180
-param set-default MNT_RANGE_PITCH 180
-param set-default MNT_RANGE_YAW 720
+# Gimbal: PX4 does NOT drive it. On the real aircraft the A8 mini hangs off
+# the onboard computer and PX4 never sees it; in the sim the course's
+# gimbal_interface node commands the joints. With PX4's gimbal module running
+# (MNT_MODE_IN 4, MNT_MODE_OUT 2), PX4 published its own setpoints to the same
+# Gazebo joint topics, and the two fought: measured, the yaw joint jumped
+# between the course's setpoint and PX4's, 2 deg apart, 25 times a second.
+# MNT_MODE_IN -1 keeps the gimbal module from starting at all.
+param set-default MNT_MODE_IN -1
 
 # There is no RC transmitter in headless SITL, and PX4 reports the missing RC
 # receiver as a system health failure -- which makes every arming request come

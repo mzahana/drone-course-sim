@@ -772,7 +772,8 @@ commandable** — it is stabilisation only, matching the real A8 mini.
 
 ### `/mavros/gimbal_control/manager/pitchyaw` returns `success: false, result: 2`
 
-Known and **not** to be fixed: it returns DENIED regardless of control acquisition. Do not use it.
+Expected: PX4's gimbal module is switched off in the course airframe (`MNT_MODE_IN -1`), because
+the gimbal belongs to the onboard computer, as on the real aircraft. Use the `/gimbal/...` topics.
 Command the gimbal on `/gimbal/cmd/angle` and `/gimbal/cmd/rate`. This is also the faithful
 arrangement: on the real aircraft the A8 mini hangs off the **onboard computer** over Ethernet and
 PX4 never sees the commands. It is additionally a *service*, which would block the executor and is
