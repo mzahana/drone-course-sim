@@ -143,7 +143,7 @@ latency, and it will score **better** than the same code on a faster machine. Th
 and it is exactly why the number is printed.
 
 If yours is below about 0.9, the usual cause is Gazebo falling back to software rendering. Check
-that the field is textured rather than flat grey, and see
+that the ground is textured sand rather than flat grey, and see
 [`troubleshooting.md`](troubleshooting.md). Compare your score only against runs at a similar
 factor, and say which one yours was taken at when you report it.
 
@@ -187,8 +187,8 @@ does anything on this page.
 | Tier | Target | What it adds |
 |---|---|---|
 | 0 | Stationary | Does the loop close at all. No heading exists, so the reference sits on your own bearing. The gentlest case |
-| 1 | Out and back, long straights at 3 m/s | Steady-state lag. Without velocity feedforward you sit a fixed distance behind and the fixed distance is the whole grade |
-| 2 | Circuit with corners and stops | Gimbal saturation, keeping the target in frame through a turn, and the stopped-target degeneracy where `v̂_T` is undefined |
+| 1 | Laps of the road circuit at 3 m/s, slowing for its four corners | Steady-state lag on the straights: without velocity feedforward you sit a fixed distance behind, and the fixed distance is the whole grade. The corners turn the standoff point through 90° each |
+| 2 | Tier 1, plus a 5-second stop at each of the two stop lines | The stopped-target degeneracy where `v̂_T` is undefined, braking into the stop and pulling away from it |
 | 3 | Everything in 2, plus a 3-second detector blackout | Prediction. It is the only tier where the coasting 5 is live, and the only tier where the estimate itself degrades |
 
 There is also a **tier −1**: the target publishes nothing, so a test or a person can own
@@ -203,20 +203,22 @@ straight-line target still scores meaningfully, which is what the tiers are for.
 > transcript — best of three, mean, or each tier reported separately.
 
 **What the reference solution scores**, over 180-second runs (mean of 2 runs at tiers 0–1, 5 at tiers 2–3; re-measured
-2026-12-08). This is the yardstick for "good",
+2026-12-08 on the desert road). This is the yardstick for "good",
 not a ceiling; all four are beatable and saying by how much belongs in your report.
 
 | tier | on station | estimate RMS | kept in frame | automated total |
 |---|---|---|---|---|
-| 0 stationary | 100% | 1.1 m | 100% | 85.0 / 85 |
-| 1 out and back | 42% | 1.4 m | 100% | 67.5 / 85 |
-| 2 corners and stops | 65% | 1.8 m | 98% | 73.0 / 85 |
-| 3 plus blackouts | 61% | 2.5 m | 95% | 69.5 / 85 |
+| 0 stationary | 100% | 2.2 m | 100% | 84.2 / 85 |
+| 1 laps of the circuit | 63% | 1.2 m | 100% | 74.0 / 85 |
+| 2 plus stop lines | 70% | 1.3 m | 100% | 75.8 / 85 |
+| 3 plus blackouts | 67% | 1.4 m | 100% | 75.0 / 85 |
 
-Tier 1 scoring *lower* than tier 2 is not a mistake: its 180° U-turns swing the standoff point
-through a wider arc, and faster, than tier 2's 90° corners at half speed. Tier 3 has the worst
-estimate, because a blackout is the one thing a filter cannot see
-through — only coast through.
+Tier 2 scoring a little *above* tier 1 is not a mistake: its car stands at a stop line for
+10 s of every lap, and a parked car is easy to stay on. Tier 3 has the worst estimate of the
+moving tiers, because a blackout is the one thing a filter cannot see through — only coast
+through. Tier 0's estimate error is the largest (2.2 m) and costs it under a point: the aircraft
+settles behind the parked pickup, and seen from behind the box centre lands about 2 m from the
+car's centre.
 
 ---
 

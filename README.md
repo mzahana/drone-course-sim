@@ -97,10 +97,12 @@ GLX vendor on RViz and QGroundControl on the browser desktop has not been tested
 **The ground is textured, and that is not decoration.** PX4's stock `ground_plane` is one
 untextured grey quad. Under it, an aircraft translating at 4 m/s renders as a *static image*,
 so the first question in every follow lab becomes "is it even moving?". It is also out of
-distribution for a detector trained on photographs: over the textured field in
-`models/course_ground`, `course test` reports a best confidence of **0.90** where the grey
-plane gave 0.81, and the whole look-angle curve lifts by about 0.15. The mowing stripes have a
-known 2.5 m pitch, so ground speed can be read off a video frame.
+distribution for a detector trained on photographs. The course world is a desert with a road
+(`models/course_desert`): `course test` reports a best confidence of **0.74** on the parked
+pickup, and a moving car stays on asphalt with sand and scrub either side, which is what a real
+one does. The marker posts beside the road stand every 50 m (25 m on the circuit), so ground
+speed can be read off a video frame. `course sim field` starts the earlier grass field
+(`models/course_ground`), where the same test reports 0.90.
 
 **The container user is uid 1000, and `run.sh` checks.** The shared volume is a bind mount and
 keeps the host's numeric owner. A mismatch makes it read-only to the container user and fails
@@ -123,9 +125,9 @@ docker/
   scripts/entrypoint.sh   sources ROS, PX4 paths and the student workspace
 models/                   the course aircraft, gimbal, ground target and ground
   course_ground/          textured field; make_ground.py regenerates it
-  course_desert/          desert road scenery; make_desert.py regenerates it
-worlds/course_world.sdf   the course world
-worlds/desert_world.sdf   demonstration world: `course sim desert`
+  course_desert/          the desert and its roads; make_desert.py regenerates it
+worlds/course_world.sdf   the course world (desert)
+worlds/field_world.sdf    the earlier grass field: `course sim field`
 px4/airframes/            the course airframe, with the SITL-only parameters
 ros2_ws/src/
   drone_course_sim/       given infrastructure: bridges, TF, detector, gimbal,

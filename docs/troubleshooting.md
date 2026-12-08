@@ -701,7 +701,7 @@ older `run.sh` does not have it.
 
 ### The ground is flat grey, and everything is slow
 
-Gazebo has fallen back to software rendering. The course field is a textured, mown grass surface;
+Gazebo has fallen back to software rendering. The course ground is textured sand with a road on it;
 if you are looking at a featureless grey plane, nothing is rendering on the GPU.
 
 Check what the simulation is actually achieving:

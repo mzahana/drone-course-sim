@@ -774,3 +774,32 @@ Once, a fresh `fast60.sh` run came up with MAVROS never connecting: PX4 reported
 link sending, nothing arrived on UDP 14540, and restarting bringup did not help. A full
 `course stop --all` and restart did. Not reproduced since; if it recurs, check
 `px4-mavlink status` (rx 0 B/s) before anything else.
+
+**65. The desert is the course world, and the target drives the road (2026-12-08).**
+`worlds/course_world.sdf` is now the desert of note 64; the grass field is kept as
+`worlds/field_world.sdf` (`course sim field`; it keeps `<world name="course_world">`, because
+every Gazebo topic carries the world name). `target_route_node.py` drives the road: pure pursuit
+on the car's own pose along the lane `make_desert.py` writes (`config/road_circuit.csv`, a
+50 x 110 m circuit with 15 m corners, within 80 m of the pad). It slows for corners
+(v <= sqrt(max_lat_accel / curvature), 0.3 m/s^2: 2.1 m/s in a corner) and brakes in time.
+Tier 1 laps the circuit, tier 2 adds a 5 s stop at each of two stop lines, tier 3 adds the
+blackouts. `road:=highway` drives the 1.9 km highway instead, for demonstrations at road speed;
+`road_route_node.py` is gone. A first version stopped late and drove over its line: the
+published speed is rate-limited, so braking at the full limit always arrived late. It brakes at
+half the limit now, and a car just past the line counts as on it.
+On the desert the parked tier-0 target was LOST for 6.5 s. The cause was the nodes' cut-off,
+not the tracker: from the rear, on dark asphalt, YOLO scores the pickup 0.22-0.42 and splits it
+between "car" and "truck", and `min_confidence` was 0.35. The look-angle rig on the road (34 deg
+look-down, 21 m): rear 0.42, side 0.54-0.80, front 0.29 (grass: 0.61, 0.68-0.85, 0.40).
+`min_confidence` is now 0.25 in `target_locator` and `gimbal_pointer`. It lets nothing new in:
+the detector only passes person, car, truck, bus and motorcycle, and the false detections it
+makes on the desert ("bird" on a marker post, "cell phone" for the pickup seen from above) are
+not among them. Broadside, the curve is flat at about 0.6 from 20 to 45 deg, and at 50 deg
+there is no vehicle at all; the 34 deg geometry stands. `course test`: best confidence 0.74
+(0.90 on the grass).
+Re-validation, 14 runs as in note 63: 84.2 / 74.0 / 75.8 / 75.0 (tier 2 75.7-75.9, tier 3
+74.6-75.3). No LOST, no RTL, the target in frame 100% of the time in every run. Tier 0's
+estimate error is 2.2 m against 1.1 m on the field, and it is the viewpoint, not the world: the
+locator's fixes themselves are 2.3 m off, steady, with the aircraft settled behind and left of
+the parked pickup (on the field it happened to settle in front of it). From behind at 34 deg
+the box centre does not back-project onto the middle of the car.

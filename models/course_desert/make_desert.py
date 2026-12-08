@@ -1,29 +1,33 @@
 #!/usr/bin/env python3
-"""Generate the desert scenery: sand, a two-lane road, dunes and roadside props.
+"""Generate the desert scenery: sand, two roads, dunes and roadside props.
 
-This is the scenery for worlds/desert_world.sdf, the demonstration world: a
-pickup on a desert road, which is what the capstone looks like at speed. The
-course labs do not need it; course_world is still the world they are scored in.
-
-Everything here is generated, nothing is downloaded, so every asset is ours to
-ship. Run it once after changing a number below:
+This is the scenery of the course world (worlds/course_world.sdf). Everything
+here is generated, nothing is downloaded, so every asset is ours to ship. Run it
+after changing a number below:
 
     python3 make_desert.py
 
-Geometry, all in the world frame (x east, y north, z up, metres):
+It writes the meshes and textures of this model, and the two lane paths the
+route driver follows (ros2_ws/src/drone_course_sim/config/road_*.csv), so the
+road on screen and the road the car drives cannot disagree.
 
-  * The road is a stadium: two straights along y joined by two half circles.
-    The car drives it clockwise in the inner (right-hand) lane. The driving
-    line's west straight is x = 15, which is where course_world parks the car,
-    so the car spawns on the road exactly where it always has.
-  * The ground the vehicles touch is still the flat plane at z = 0 (the
-    collision in model.sdf). The dunes are visual only, and they are flat
-    everywhere near the road and the take-off pad, so nothing ever flies into
-    or drives over a dune it cannot see. The target locator assumes flat
-    ground at z = 0, and near the road that is exactly true.
+Geometry, all in the world frame (x east, y north, z up, metres). Both roads
+are two-lane, and the car drives clockwise in the inner (right-hand) lane. Each
+lane is a rounded rectangle whose west side is x = 15, which is where the car
+has always been parked, 15 m ahead of the take-off pad.
 
-road_route_node.py drives this road: its default parameters are the LANE_*
-numbers below. Change one, change both.
+  * The CIRCUIT is the course road: 50 m by 110 m, 15 m corners, about 300 m a
+    lap. The scored tiers drive it. It stays within 80 m of the pad, inside
+    the follower's 100 m geofence, with a stop line on each short side.
+  * The HIGHWAY is the demonstration road: 500 m straights and 150 m turns, a
+    1.9 km lap, for road speeds (60 km/h is 1.9 m/s^2 in its turns). It shares
+    its west straight with the circuit: the circuit leaves it by a right turn
+    at each end.
+
+The ground the vehicles touch is the flat plane at z = 0 (the collision in
+model.sdf). The dunes are visual only, and flat everywhere near the roads and
+the pad, so nothing flies into or drives over a dune it cannot see. The target
+locator assumes flat ground at z = 0, and near the roads that is exactly true.
 """
 import math
 import os
@@ -34,22 +38,26 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, "materials", "textures")
 MESH = os.path.join(HERE, "meshes")
+PATHS = os.path.join(HERE, "..", "..", "ros2_ws", "src", "drone_course_sim", "config")
 
-# The driving line (centre of the inner lane). road_route_node.py uses these.
-LANE_X0 = 15.0         # west straight, m
-LANE_R = 150.0         # turn radius, m: 60 km/h is 1.9 m/s^2 of lateral accel
-LANE_L = 500.0         # straight length, m; straights run y = -L/2 .. +L/2
+# Driving lanes (the centre of the inner lane), as rounded rectangles:
+# x0 west side, x1 east side, y0 south, y1 north, r corner radius.
+CIRCUIT = dict(x0=15.0, x1=65.0, y0=-55.0, y1=55.0, r=15.0)
+HIGHWAY = dict(x0=15.0, x1=315.0, y0=-400.0, y1=400.0, r=150.0)
+STOPS = [(40.0, 55.0), (40.0, -55.0)]   # circuit stop points (car centre), north and south sides
+CAR_FRONT = 2.8        # m from the car's origin to its front bumper
+
 LANE_W = 3.6           # lane width, m
-
 ROAD_HALF = LANE_W     # two lanes: the road is 2 x LANE_W wide
 SHOULDER = 1.2         # gravel either side, m
-ROAD_R = LANE_R + LANE_W / 2.0     # road centreline radius (outer lane is oncoming)
-CX = LANE_X0 + LANE_R              # x of both turn centres
 DASH_PERIOD = 12.0     # centre line: 4 m dash, 8 m gap; also the road texture tile
+CX = HIGHWAY["x0"] + HIGHWAY["r"]                    # x of the highway turn centres
+H_HALF = HIGHWAY["y1"] - HIGHWAY["r"]                # half length of its straights
+H_ROAD_R = HIGHWAY["r"] + LANE_W / 2.0               # its centreline turn radius
 
 SAND_TILE = 16.0       # metres of sand per texture tile
 FIELD = 4000.0         # ground mesh extent, m
-CELL = 25.0           # ground mesh cell, m
+CELL = 25.0            # ground mesh cell, m
 SEED = 11
 
 
@@ -122,75 +130,129 @@ def road_texture(rng):
 
 
 # ------------------------------------------------------------------ geometry
-def stadium(radius, step):
-    """Points, unit tangents and arc length round a stadium of the given
-    radius about the turn centres, clockwise from the west straight's south end."""
-    pts, tan = [], []
-    h = LANE_L / 2.0
-    x_w, x_e = CX - radius, CX + radius
-    n = int(LANE_L / step)
-    for i in range(n):                               # west straight, going north
-        pts.append((x_w, -h + i * LANE_L / n)); tan.append((0.0, 1.0))
-    n = int(math.pi * radius / step)
-    for i in range(n):                               # north turn, clockwise
-        a = math.pi - i * math.pi / n
-        pts.append((CX + radius * math.cos(a), h + radius * math.sin(a)))
-        tan.append((math.sin(a), -math.cos(a)))
-    n = int(LANE_L / step)
-    for i in range(n):                               # east straight, going south
-        pts.append((x_e, h - i * LANE_L / n)); tan.append((0.0, -1.0))
-    n = int(math.pi * radius / step)
-    for i in range(n):                               # south turn
-        a = -i * math.pi / n
-        pts.append((CX + radius * math.cos(a), -h + radius * math.sin(a)))
-        tan.append((math.sin(a), -math.cos(a)))
-    pts, tan = np.array(pts), np.array(tan)
-    seg = np.linalg.norm(np.diff(np.vstack([pts, pts[:1]]), axis=0), axis=1)
-    s = np.concatenate([[0.0], np.cumsum(seg)])
-    return pts, tan, s
+def lane_path(rr, step):
+    """Sample a driving lane, clockwise from (x0, 0) heading north.
+
+    Returns points (N, 2), unit tangents (N, 2), curvature magnitude (N,) and
+    a segment label per sample ('W' for the west straight, else 'other')."""
+    x0, x1, y0, y1, r = rr["x0"], rr["x1"], rr["y0"], rr["y1"], rr["r"]
+    pts, tan, kap, lab = [], [], [], []
+
+    def straight(p, q, label):
+        p, q = np.array(p, float), np.array(q, float)
+        L = np.linalg.norm(q - p)
+        if L < 1e-9:
+            return
+        t = (q - p) / L
+        for i in range(int(round(L / step))):
+            pts.append(p + t * i * step); tan.append(t); kap.append(0.0); lab.append(label)
+
+    def arc(c, a0):                    # a clockwise quarter turn from angle a0
+        n = int(round(0.5 * math.pi * r / step))
+        for i in range(n):
+            a = a0 - i * 0.5 * math.pi / n
+            pts.append((c[0] + r * math.cos(a), c[1] + r * math.sin(a)))
+            tan.append((math.sin(a), -math.cos(a))); kap.append(1.0 / r); lab.append("other")
+
+    straight((x0, 0.0), (x0, y1 - r), "W")
+    arc((x0 + r, y1 - r), math.pi)
+    straight((x0 + r, y1), (x1 - r, y1), "other")
+    arc((x1 - r, y1 - r), 0.5 * math.pi)
+    straight((x1, y1 - r), (x1, y0 + r), "other")
+    arc((x1 - r, y0 + r), 0.0)
+    straight((x1 - r, y0), (x0 + r, y0), "other")
+    arc((x0 + r, y0 + r), -0.5 * math.pi)
+    straight((x0, y0 + r), (x0, 0.0), "W")
+    return np.array(pts), np.array(tan), np.array(kap), np.array(lab)
 
 
-def dist_to_road(x, y):
-    """Distance from (x, y) to the road centreline (vectorised)."""
-    yc = np.clip(y, -LANE_L / 2.0, LANE_L / 2.0)
-    return np.abs(np.hypot(x - CX, y - yc) - ROAD_R)
+def centreline(pts, tan):
+    """Road centreline: the lane moved half a lane to the left (outwards)."""
+    left = np.stack([-tan[:, 1], tan[:, 0]], axis=1)
+    return pts + 0.5 * LANE_W * left
 
 
-def write_road(width):
-    pts, tan, s = stadium(ROAD_R, 2.0)
-    s_total = s[-1]
-    # Stretch v so a whole number of dash periods fits exactly round the lap:
-    # otherwise the dashes jump where the loop closes.
-    period = s_total / round(s_total / DASH_PERIOD)
+def dist_to_highway(x, y):
+    """Distance from (x, y) to the highway centreline (vectorised)."""
+    yc = np.clip(y, -H_HALF, H_HALF)
+    return np.abs(np.hypot(x - CX, y - yc) - H_ROAD_R)
+
+
+def dist_to_points(x, y, P):
+    """Distance from each (x, y) to the nearest of the points P (N, 2)."""
+    x, y = np.atleast_1d(x), np.atleast_1d(y)
+    d = np.full(x.shape, np.inf)
+    for k in range(0, len(P), 500):
+        Q = P[k:k + 500]
+        d = np.minimum(d, np.min(np.hypot(x[:, None] - Q[None, :, 0],
+                                          y[:, None] - Q[None, :, 1]), axis=1))
+    return d
+
+
+def road_strip(f, C, tan, z, closed, vbase, tbase, width):
+    """Write one road strip: two vertices per centreline sample, u across, v along."""
     hw = width / 2.0
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))])
+    if closed:
+        s_total = s[-1] + np.linalg.norm(C[0] - C[-1])
+        period = s_total / round(s_total / DASH_PERIOD)   # dashes meet where it closes
+        s = np.append(s, s_total)
+    else:
+        period = DASH_PERIOD
+    right = np.stack([tan[:, 1], -tan[:, 0]], axis=1)
+    for (x, y), (nx, ny) in zip(C, right):    # outer (left) edge first: u = 0 outer
+        f.write(f"v {x - hw * nx:.3f} {y - hw * ny:.3f} {z}\n")
+        f.write(f"v {x + hw * nx:.3f} {y + hw * ny:.3f} {z}\n")
+    for v in s:
+        f.write(f"vt 0 {v / period:.4f}\nvt 1 {v / period:.4f}\n")
+    n = len(C)
+    for i in range(n if closed else n - 1):
+        j = (i + 1) % n
+        a, b, c, d = vbase + 2 * i + 1, vbase + 2 * i + 2, vbase + 2 * j + 1, vbase + 2 * j + 2
+        ta, tb = tbase + 2 * i + 1, tbase + 2 * i + 2
+        tc, td = tbase + 2 * (i + 1) + 1, tbase + 2 * (i + 1) + 2
+        f.write(f"f {a}/{ta}/1 {b}/{tb}/1 {d}/{td}/1 {c}/{tc}/1\n")
+    return 2 * n, len(s) * 2
+
+
+def write_roads(width):
+    """Both roads in one mesh. The highway is drawn 2 cm above the circuit, so
+    where they meet its markings run unbroken across the junction, as a main
+    road's do, and the circuit leaves from under its edge line. The circuit's
+    own west side IS the highway, so it is not drawn twice."""
+    hp, ht, _, _ = lane_path(HIGHWAY, 2.0)
+    cp, ct, _, cl = lane_path(CIRCUIT, 1.0)
+    keep = cl != "W"
     with open(os.path.join(MESH, "road.obj"), "w") as f:
         f.write("# generated by make_desert.py -- do not edit by hand\n")
-        f.write("mtllib road.mtl\no road\n")
-        for (x, y), (tx, ty) in zip(pts, tan):
-            nx, ny = ty, -tx          # right of travel = towards the infield
-            # left (outer) edge first, so u = 0 is the outer shoulder
-            f.write(f"v {x - hw * nx:.3f} {y - hw * ny:.3f} 0.03\n")
-            f.write(f"v {x + hw * nx:.3f} {y + hw * ny:.3f} 0.03\n")
-        for v in list(s[:-1]) + [s_total]:
-            f.write(f"vt 0 {v / period:.4f}\nvt 1 {v / period:.4f}\n")
-        f.write("vn 0 0 1\nusemtl road\n")
-        n = len(pts)
-        for i in range(n):
-            j = (i + 1) % n
-            a, b = 2 * i + 1, 2 * i + 2                # vertices of section i
-            c, d = 2 * j + 1, 2 * j + 2
-            ta, tb = 2 * i + 1, 2 * i + 2                # uv of section i
-            tc, td = 2 * (i + 1) + 1, 2 * (i + 1) + 2   # uv of the next (last one: s_total)
-            f.write(f"f {a}/{ta}/1 {b}/{tb}/1 {d}/{td}/1 {c}/{tc}/1\n")
+        f.write("mtllib road.mtl\no road\nvn 0 0 1\nusemtl road\n")
+        nv, nt = road_strip(f, centreline(hp, ht), ht, 0.05, True, 0, 0, width)
+        road_strip(f, centreline(cp[keep], ct[keep]), ct[keep], 0.03, False, nv, nt, width)
     with open(os.path.join(MESH, "road.mtl"), "w") as f:
         f.write("newmtl road\nKd 1 1 1\nmap_Kd ../materials/textures/road.jpg\n")
-    return s_total
+
+
+def write_paths():
+    """The lanes as the route driver reads them: x, y, |curvature|, stop."""
+    os.makedirs(PATHS, exist_ok=True)
+    for name, rr in (("circuit", CIRCUIT), ("highway", HIGHWAY)):
+        P, _, K, _ = lane_path(rr, 0.5)
+        stop = np.zeros(len(P), int)
+        if name == "circuit":
+            for sx, sy in STOPS:
+                stop[np.argmin(np.hypot(P[:, 0] - sx, P[:, 1] - sy))] = 1
+        with open(os.path.join(PATHS, f"road_{name}.csv"), "w") as f:
+            f.write(f"# {name} lane, generated by models/course_desert/make_desert.py\n")
+            f.write("x,y,curvature,stop\n")
+            for (x, y), k, st in zip(P, K, stop):
+                f.write(f"{x:.3f},{y:.3f},{k:.5f},{st}\n")
+        print(f"road_{name}.csv: {len(P)} points, lap {len(P) * 0.5:.0f} m")
 
 
 def dune_height(x, y, rng_field):
     """Visual dunes: zero within FLAT of the road or the pad, rising beyond."""
-    d = np.minimum(dist_to_road(x, y), np.hypot(x, y))
-    inside = (np.abs(y) < LANE_L / 2.0) & (np.abs(x - CX) < ROAD_R)
+    d = np.minimum(dist_to_highway(x, y), np.hypot(x, y))
+    inside = (np.abs(y) < H_HALF) & (np.abs(x - CX) < H_ROAD_R)
     ramp = np.clip((d - 60.0) / 140.0, 0.0, 1.0)
     ramp = ramp * ramp * (3 - 2 * ramp)               # smoothstep, so no kink
     # Crescent ridges: a sawtooth across the wind (long windward slope, steep
@@ -268,10 +330,11 @@ def boulder(rng, centre, size):
     return P, faces
 
 
-def post(x, y, h=1.0, w=0.1):
-    """A roadside marker post: a thin box, base at ground level."""
+def post(x, y, h=1.0, w=0.1, d=None):
+    """A box with its base at ground level: a marker post by default."""
+    d = w if d is None else d
     P = np.array([(x + dx, y + dy, z) for z in (0.0, h) for dx, dy in
-                  ((-w / 2, -w / 2), (w / 2, -w / 2), (w / 2, w / 2), (-w / 2, w / 2))])
+                  ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))])
     faces = [(0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6),
              (3, 0, 4), (3, 4, 7), (4, 5, 6), (4, 6, 7)]
     return P, faces
@@ -282,27 +345,50 @@ def write_props(rng):
 
     The posts are not decoration: one every 50 m on both sides is a known
     spacing, so ground speed can be read off a video frame, the same job the
-    mowing stripes do in course_world.
+    mowing stripes do in field_world.
     """
     groups = {"rock": [], "shrub": [], "post": []}
+    hp, ht, _, _ = lane_path(HIGHWAY, 1.0)
+    cp, ct, _, _ = lane_path(CIRCUIT, 1.0)
+    hc, cc = centreline(hp, ht), centreline(cp, ct)
+    clear = ROAD_HALF + SHOULDER
+
+    def off_road(x, y, margin):
+        return (dist_to_points(x, y, hc)[0] > clear + margin
+                and dist_to_points(x, y, cc)[0] > clear + margin)
+
     n = 0
     while n < 260:
         x = CX + rng.uniform(-700, 700)
         y = rng.uniform(-900, 900)
-        d = float(dist_to_road(np.array(x), np.array(y)))
-        if d < ROAD_HALF + SHOULDER + 6.0 or math.hypot(x, y) < 25.0 or d > 300:
+        d = float(dist_to_highway(np.array(x), np.array(y)))
+        if d > 300 or math.hypot(x, y) < 25.0 or not off_road(x, y, 6.0):
             continue
         if rng.uniform() < 0.55:
             groups["rock"].append(boulder(rng, (x, y), rng.uniform(0.4, 2.8)))
         else:          # a shrub: a small, flat, rounded clump
             groups["shrub"].append(boulder(rng, (x, y), rng.uniform(0.4, 1.0)))
         n += 1
-    pts, tan, s = stadium(ROAD_R, 1.0)
-    off = ROAD_HALF + SHOULDER + 0.6
-    for k in range(0, len(pts), 50):
-        (x, y), (tx, ty) = pts[k], tan[k]
-        for side in (-1, 1):
-            groups["post"].append(post(x + side * off * ty, y - side * off * tx))
+    # Posts: every 50 m along the highway, every 25 m round the circuit, both
+    # sides, except where a post would stand on the other road.
+    off = clear + 0.6
+    for C, T, every in ((hc, ht, 50), (cc, ct, 25)):
+        for k in range(0, len(C), every):
+            (x, y), (tx, ty) = C[k], T[k]
+            for side in (-1, 1):
+                px, py = x + side * off * ty, y - side * off * tx
+                if off_road(px, py, 0.2):
+                    groups["post"].append(post(px, py))
+    # The stop lines: a white bar across the driving lane, just ahead of where
+    # the car's front stops.
+    P, T, _, _ = lane_path(CIRCUIT, 0.5)
+    for sx, sy in STOPS:
+        k = np.argmin(np.hypot(P[:, 0] - sx, P[:, 1] - sy))
+        (x, y), (tx, ty) = P[k], T[k]
+        bx, by = x + (CAR_FRONT + 0.4) * tx, y + (CAR_FRONT + 0.4) * ty
+        along, across = 0.4, LANE_W - 0.2
+        w, d = (along, across) if abs(tx) > abs(ty) else (across, along)
+        groups["post"].append(post(bx, by, h=0.045, w=w, d=d))
 
     # One mesh per kind: Gazebo ignores OBJ material colours, so each gets
     # its own visual and its colour in model.sdf.
@@ -334,13 +420,11 @@ def main():
     rng = np.random.default_rng(SEED)
     sand_texture(rng)
     width = road_texture(rng)
-    lap = write_road(width)
+    write_roads(width)
+    write_paths()
     zmax = write_ground()
     counts = write_props(rng)
-    lane_lap = 2 * LANE_L + 2 * math.pi * LANE_R
-    print(f"road {width:.1f} m wide, centreline lap {lap:.0f} m; driving line lap "
-          f"{lane_lap:.0f} m ({lane_lap / 16.67:.0f} s at 60 km/h); dunes up to "
-          f"{zmax:.0f} m; props {counts}")
+    print(f"road {width:.1f} m wide; dunes up to {zmax:.0f} m; props {counts}")
 
 
 if __name__ == "__main__":

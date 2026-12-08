@@ -50,9 +50,8 @@ capstone() {       # capstone TIER
 # ---------------------------------------------------------------- the targets
 
 # The capstone, seen from behind and above. This is the clip the course opens
-# with, so it is the one worth the most care: tier 2 rather than tier 1,
-# because 90-degree corners read as deliberate manoeuvring on screen while
-# tier 1's U-turns read as the aircraft losing the plot.
+# with, so it is the one worth the most care: tier 2, because stopping at
+# the stop line and pulling away reads as a real car on a real road.
 m_capstone() {
     fresh 2
     $CAP gazebo-gui

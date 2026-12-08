@@ -36,6 +36,7 @@ ANGLES = [20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80]
 ASPECTS = [0, 30, 45, 60, 90, 120, 135, 150, 180]
 ASPECT_ANGLE = 34.0     # the capstone's look-down angle
 PITCH_SEP = 200.0       # metres between rigs, so none appears in another's frame
+ROAD_SEP = 50.0         # in the desert: close enough that every rig is on the road
 SLANT = 21.0          # metres, camera to target centre
 TARGET_H = 0.93       # target centre height, from its collision box
 FRAMES = 12           # frames averaged per angle
@@ -74,7 +75,7 @@ def build_aspect_world(aspects):
     dx = -SLANT * math.cos(th)
     body = ""
     for i, psi in enumerate(aspects):
-        y = i * PITCH_SEP
+        y = i * (ROAD_SEP if GROUND == "desert" else PITCH_SEP)
         body += f"""
     <include>
       <uri>model://course_target_vehicle</uri>
@@ -101,6 +102,50 @@ def build_world(angles):
     return world_shell(cams, with_target=True)
 
 
+# The scene around the target, as in each world: the grass field, or the desert
+# with the target in its lane on the road (the desert model is shifted so the
+# lane's west straight, x = 15 in the world, runs up the rig's y axis from y = 0
+# to 400, and every aspect rig stands on the road).
+GROUNDS = {
+    "field": """
+    <scene>
+      <ambient>0.45 0.45 0.47 1</ambient>
+      <background>0.62 0.72 0.85 1</background>
+      <shadows>true</shadows>
+      <sky></sky>
+    </scene>
+    <light name="sunUTC" type="directional">
+      <pose>0 0 500 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <diffuse>0.904 0.904 0.904 1</diffuse>
+      <specular>0.271 0.271 0.271 1</specular>
+      <attenuation><range>2000</range><linear>0</linear>
+        <constant>1</constant><quadratic>0</quadratic></attenuation>
+      <direction>0.4 0.2 -0.9</direction>
+    </light>
+    <include><uri>model://course_ground</uri></include>""",
+    "desert": """
+    <scene>
+      <ambient>0.55 0.50 0.45 1</ambient>
+      <background>0.70 0.78 0.88 1</background>
+      <shadows>true</shadows>
+      <sky></sky>
+    </scene>
+    <light name="sun" type="directional">
+      <pose>0 0 500 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <intensity>1.1</intensity>
+      <diffuse>1.0 0.93 0.82 1</diffuse>
+      <specular>0.3 0.28 0.25 1</specular>
+      <attenuation><range>4000</range><linear>0</linear>
+        <constant>1</constant><quadratic>0</quadratic></attenuation>
+      <direction>0.55 0.55 -0.63</direction>
+    </light>
+    <include><uri>model://course_desert</uri><pose>-15 200 0 0 0 0</pose></include>""",
+}
+GROUND = "desert"
+
+
 def world_shell(body, with_target):
     target = """
     <!-- Broadside to the cameras, which all sit on -x. This is the aspect the
@@ -125,22 +170,7 @@ def world_shell(body, with_target):
     </plugin>
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
-    <scene>
-      <ambient>0.45 0.45 0.47 1</ambient>
-      <background>0.62 0.72 0.85 1</background>
-      <shadows>true</shadows>
-      <sky></sky>
-    </scene>
-    <light name="sunUTC" type="directional">
-      <pose>0 0 500 0 0 0</pose>
-      <cast_shadows>true</cast_shadows>
-      <diffuse>0.904 0.904 0.904 1</diffuse>
-      <specular>0.271 0.271 0.271 1</specular>
-      <attenuation><range>2000</range><linear>0</linear>
-        <constant>1</constant><quadratic>0</quadratic></attenuation>
-      <direction>0.4 0.2 -0.9</direction>
-    </light>
-    <include><uri>model://course_ground</uri></include>{target}{body}
+{GROUNDS[GROUND]}{target}{body}
   </world>
 </sdf>
 """
@@ -150,11 +180,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--save", metavar="DIR")
     ap.add_argument("--mode", choices=["angle", "aspect"], default="angle")
+    ap.add_argument("--ground", choices=sorted(GROUNDS), default="desert")
     ap.add_argument("--imgsz", type=int, default=960)
     ap.add_argument("--conf", type=float, default=0.20)
     ap.add_argument("--weights", default=os.environ.get(
         "YOLO_WEIGHTS", "/opt/models/yolo11n.pt"))
     args = ap.parse_args()
+    global GROUND
+    GROUND = args.ground
 
     import cv2
     import numpy as np

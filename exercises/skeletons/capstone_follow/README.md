@@ -76,19 +76,20 @@ no team can remove (most of it the simulator's own 5° yaw bias). A tighter tole
 you on the simulator's compass rather than on your work.
 
 **What the reference solution scores**, over 180-second runs (mean of 2 runs at tiers 0–1, 5 at
-tiers 2–3: 70.4–75.1 and 66.0–72.8), so you know what good looks like:
+tiers 2–3: 75.7–75.9 and 74.6–75.3), so you know what good looks like:
 
 | tier | on station | estimate RMS | kept in frame | automated total |
 |---|---|---|---|---|
-| 0 stationary | 100% | 1.1 m | 100% | 85.0 / 85 |
-| 1 out and back | 42% | 1.4 m | 100% | 67.5 / 85 |
-| 2 corners and stops | 65% | 1.8 m | 98% | 73.0 / 85 |
-| 3 plus blackouts | 61% | 2.5 m | 95% | 69.5 / 85 |
+| 0 stationary | 100% | 2.2 m | 100% | 84.2 / 85 |
+| 1 laps of the circuit | 63% | 1.2 m | 100% | 74.0 / 85 |
+| 2 plus stop lines | 70% | 1.3 m | 100% | 75.8 / 85 |
+| 3 plus blackouts | 67% | 1.4 m | 100% | 75.0 / 85 |
 
-Tier 1 scores *lower than tier 2*, which is not a mistake: its 180° U-turns swing the standoff
-point through a wider arc, faster, than tier 2's 90° corners at half speed. Tier 3 has the worst
-estimate (2.5 m) — a blackout is the one thing a filter cannot see through,
-only coast through.
+Tier 2 scores a little *above* tier 1, which is not a mistake: its car stands at a stop line
+for 10 s of every lap, and a parked car is easy to stay on. Tier 3 has the worst estimate of the
+moving tiers (1.4 m) — a blackout is the one thing a filter cannot see through, only coast
+through. Tier 0's 2.2 m is the viewpoint: the aircraft settles behind the parked pickup, and
+seen from behind the box centre lands about 2 m from the car's centre.
 
 Beating these numbers is possible, and saying by how much belongs in your report.
 

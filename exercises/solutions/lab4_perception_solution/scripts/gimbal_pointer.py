@@ -61,7 +61,7 @@ class GimbalPointer(Node):
         super().__init__("gimbal_pointer")
 
         self.declare_parameter("target_classes", ["car", "truck", "bus"])
-        self.declare_parameter("min_confidence", 0.35)
+        self.declare_parameter("min_confidence", 0.25)   # as target_locator
         self.declare_parameter("kp", 2.0)                # PID gains, per axis
         self.declare_parameter("ki", 0.15)
         self.declare_parameter("kd", 0.05)

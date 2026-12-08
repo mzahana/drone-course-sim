@@ -1,5 +1,19 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <sdf version="1.9">
+  <!--
+    The course world: a pickup on a desert road.
+
+    The scored tiers drive the CIRCUIT, a two-lane road beside the take-off pad;
+    the HIGHWAY that shares its west side is for demonstrations at road speed.
+    Both are drawn by models/course_desert/make_desert.py, which also writes the
+    lanes target_route_node follows.
+
+    Everything the vehicles touch is the flat plane at z = 0, the pad is at the
+    origin, and the truck is parked 15 m ahead of the aircraft, in its lane,
+    broadside to the camera. The dunes are visual only.
+
+    worlds/field_world.sdf is the earlier grass field (`course sim field`).
+  -->
   <world name="course_world">
     <physics type="ode">
       <max_step_size>0.004</max_step_size>
@@ -32,52 +46,32 @@
     <atmosphere type="adiabatic"/>
     <scene>
       <grid>false</grid>
-      <ambient>0.45 0.45 0.47 1</ambient>
-      <background>0.62 0.72 0.85 1</background>
+      <!-- Warm and bright: desert light, and haze-blue sky low down. -->
+      <ambient>0.55 0.50 0.45 1</ambient>
+      <background>0.70 0.78 0.88 1</background>
       <shadows>true</shadows>
-      <!-- A real sky, not a flat grey backdrop. It costs nothing in physics
-           and it gives the horizon back, which is what a student uses to read
-           attitude from a video frame. -->
       <sky></sky>
     </scene>
-    <!-- Textured ground. The stock PX4 ground_plane is one untextured grey
-         quad: with a grey sky above it, a translating aircraft renders as a
-         static image, and "is it even moving?" becomes the first question in
-         every follow lab. course_ground is the same flat surface at z equals
-         0, with a tiled grass texture over it, so motion is visible and the
-         detector sees structured background instead of a blank field. -->
     <include>
-      <uri>model://course_ground</uri>
-      <name>course_ground</name>
+      <uri>model://course_desert</uri>
+      <name>course_desert</name>
       <pose>0 0 0 0 0 0</pose>
     </include>
-    <!-- The pad the aircraft spawns on, at the origin. Visual only, no
-         collision, so take-off and landing are exactly what they were without
-         it; see models/course_landing_pad/make_pad.py. Its arrow points +x,
-         the aircraft's nose at spawn. -->
     <include>
       <uri>model://course_landing_pad</uri>
       <name>course_landing_pad</name>
       <pose>0 0 0 0 0 0</pose>
     </include>
-    <light name="sunUTC" type="directional">
-      <pose>0 0 500 0 -0 0</pose>
+    <!-- Late-afternoon sun from the south-west, about 35 degrees up: long
+         shadows make the truck and the rocks stand off the sand. -->
+    <light name="sun" type="directional">
+      <pose>0 0 500 0 0 0</pose>
       <cast_shadows>true</cast_shadows>
-      <intensity>1</intensity>
-      <direction>0.001 0.625 -0.78</direction>
-      <diffuse>0.904 0.904 0.904 1</diffuse>
-      <specular>0.271 0.271 0.271 1</specular>
-      <attenuation>
-        <range>2000</range>
-        <linear>0</linear>
-        <constant>1</constant>
-        <quadratic>0</quadratic>
-      </attenuation>
-      <spot>
-        <inner_angle>0</inner_angle>
-        <outer_angle>0</outer_angle>
-        <falloff>0</falloff>
-      </spot>
+      <intensity>1.1</intensity>
+      <direction>0.55 0.55 -0.63</direction>
+      <diffuse>1.0 0.93 0.82 1</diffuse>
+      <specular>0.3 0.28 0.25 1</specular>
+      <attenuation><range>4000</range><linear>0</linear><constant>1</constant><quadratic>0</quadratic></attenuation>
     </light>
     <spherical_coordinates>
       <surface_model>EARTH_WGS84</surface_model>
@@ -86,37 +80,14 @@
       <longitude_deg> 8.546163739800146</longitude_deg>
       <elevation>0</elevation>
     </spherical_coordinates>
-    <!--
-      The ground target the drone follows.
-
-      Placed 15 m ahead of the spawn point on purpose: with the aircraft still
-      on the ground and the gimbal neutral, the truck fills enough of the frame
-      for the detector to find it. That makes "does perception work at all" a
-      test anyone can run in thirty seconds, without flying.
-
-      The route driver moves it from here; see drone_course_sim's
-      target_route_node and its `tier` parameter.
-    -->
+    <!-- The target, parked in the northbound lane, 15 m ahead of the aircraft.
+         Broadside to the camera on purpose: from the ground that is the
+         easiest aspect for the detector, which is what the thirty-second
+         `course test` perception check relies on. -->
     <include>
       <uri>model://course_target_vehicle</uri>
       <name>course_target_vehicle</name>
-      <!-- Yaw 90 degrees: broadside to the aircraft, and driving across its
-           nose rather than at it.
-
-           Two things had to be true at once. Facing the aircraft, the target
-           drove straight through the spawn point and shoved the drone 13 m
-           across the field before it could take off, after which the aircraft
-           was too far behind to ever acquire it and tiers 2 and 3 scored as if
-           the follower had failed. Facing away fixed that and broke something
-           else: from the ground the drone then sees only the truck's rear, a
-           dark open bed at a grazing angle, and the detector finds nothing at
-           all. `course test` caught it, which is what that check is for.
-
-           Broadside satisfies both. It is also the easiest aspect for the
-           detector, which is what the thirty-second "does perception work"
-           check wants, and the target drives along +y, clear of the drone. -->
       <pose>15 0 0 0 0 1.5707963267949</pose>
     </include>
-
   </world>
 </sdf>

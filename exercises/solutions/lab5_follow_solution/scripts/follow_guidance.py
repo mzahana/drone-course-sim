@@ -69,13 +69,14 @@ class FollowGuidance(Node):
         # 21.6 m slant range. The angle is chosen for the detector. Measured
         # detector confidence on this target, at 960 px input:
         #
-        #   look-down   30    40    45    50    55    60    70
-        #   confidence  0.49  0.51  0.40  0.27  0.13  none  none
+        #   look-down   20    30    35    40    45    50    60
+        #   confidence  0.61  0.57  0.65  0.61  0.62  none  none
         #
-        # The detector's training set (COCO) has very few vehicles seen from
-        # above, so past about 50 deg it stops finding the truck (at 60 deg it
-        # reports an aeroplane instead). 34 deg is in the flat part of the
-        # curve, with margin for the approach.
+        # (tools/lookangle_rig, pickup broadside on the desert road.) The
+        # detector's training set (COCO) has very few vehicles seen from
+        # above, so at 50 deg it stops finding the truck (it reports a cell
+        # phone instead). 34 deg is in the flat part of the curve, with
+        # margin for the approach.
         # The cost is accuracy: the along-range error grows by 1/sin(theta),
         # which is 1.80 at 34 deg against 1.41 at 45 deg. A less accurate fix
         # is better than no fix, so this is the right choice.

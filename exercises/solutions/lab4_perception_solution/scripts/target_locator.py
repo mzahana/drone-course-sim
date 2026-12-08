@@ -85,7 +85,10 @@ class TargetLocator(Node):
         # at half the vehicle's height (self.plane_z) instead of the ground.
         self.declare_parameter("target_height", 1.86)    # m
         self.declare_parameter("sigma_angle_deg", 1.0)   # total angle error: gimbal + attitude + pixel
-        self.declare_parameter("min_confidence", 0.35)   # ignore weaker detections
+        # Ignore weaker detections. Seen from behind on dark asphalt, YOLO
+        # scores the pickup 0.22-0.42 and splits it between "car" and
+        # "truck"; at 0.35 the parked target was dropped for 6.5 s.
+        self.declare_parameter("min_confidence", 0.25)
         self.declare_parameter("max_range", 200.0)       # m, ignore fixes farther than this
         self.declare_parameter("tf_timeout", 0.15)       # s, how long to wait for a transform
         self.declare_parameter("publish_marker", True)   # draw the error ellipse in RViz
