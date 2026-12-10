@@ -91,6 +91,14 @@ m_closeups() {
     $CAP frame /detector/image_annotated detector-annotated
 }
 
+# Day 1 "what you should see" and the intro: the world as `course sim` opens
+# it. Aircraft on the pad in the foreground, the pickup on the road behind.
+m_overview() {
+    fresh 0
+    $CAP gazebo-gui
+    $CAP closeup 7 0 0.3  13  20 15 ; sleep 3 ; $CAP shot world-overview full
+}
+
 # What the detector is looking at while that happens, and the estimate with
 # its covariance. RViz rather than Gazebo: the point here is the track, not
 # the scenery.
@@ -204,6 +212,7 @@ m_qgc() {
 case "${1:-help}" in
     capstone)  m_capstone ;;
     closeups)  m_closeups ;;
+    overview)  m_overview ;;
     rviz)      m_rviz ;;
     frames)    m_frames ;;
     blackout)  m_blackout ;;
@@ -211,7 +220,7 @@ case "${1:-help}" in
     firstrun)  m_first_run ;;
     ekf2)      m_ekf2 ;;
     qgc)       m_qgc ;;
-    all)       for t in closeups capstone rviz frames blackout offboard qgc firstrun; do
+    all)       for t in closeups overview capstone rviz frames blackout offboard qgc firstrun; do
                    echo "=== $t ==="; "m_${t/firstrun/first_run}"; done ;;
     *) sed -n '2,10p' "${BASH_SOURCE[0]}" ;;
 esac

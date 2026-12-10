@@ -34,8 +34,10 @@ CROPS = {
     "drone-in-flight":     (240, 430, 800, 745),
     # the whole geometry: aircraft, standoff, target
     "standoff-geometry":   (0, 120, 1500, 764),
-    # the world, for "this is what you should be looking at"
-    "world-overview":      (0, 90, 1500, 700),
+    # the world, for "this is what you should be looking at": aircraft on its
+    # pad, pickup on the road. A FULL-screen 1600x900 capture (`shot
+    # world-overview full`); this box keeps the render area, 2.46:1 as before
+    "world-overview":      (0, 255, 1182, 735),
 }
 
 # The look-angle rig writes 1280x720 frames with the vehicle dead centre.
