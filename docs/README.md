@@ -20,8 +20,8 @@ Elsewhere in the repository and alongside it:
 | [`../exercises/INTERFACES.md`](../exercises/INTERFACES.md) | **The frozen interface contract** — every topic name, message type, frame, QoS setting and gimbal limit that the labs, the reference solutions and the scoring script agree on. Students writing a node check their strings against this one **first**. |
 | [`../README.md`](../README.md) | What the container is, and the design decisions behind it. |
 | [`../PROGRESS.md`](../PROGRESS.md) | Build status and session handoff. **Read it first** if you are working on the environment rather than teaching from it. |
-| `~/src/drone_courses/slides` | The four lecture decks, one per day. |
-| `~/src/drone_courses/COURSE_PROPOSAL.md` | The course design: session plan, theory, capstone, rubric. |
+| `~/src/courses/robotics/autonomous-aerial-systems` | The four lecture decks, one per day. |
+| `~/src/courses/robotics/autonomous-aerial-systems/COURSE_PROPOSAL.md` | The course design: session plan, theory, capstone, rubric. |
 
 ---
 

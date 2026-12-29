@@ -27,13 +27,13 @@ architecture is identical anyway.)
 | What | Where |
 |---|---|
 | **Simulation environment (this repo)** | `~/src/drone-course-sim` → `git@github.com:mzahana/drone-course-sim.git` |
-| **Course design document** | `~/src/drone_courses/COURSE_PROPOSAL.md` (not in git) |
+| **Course design document** | `~/src/courses/robotics/autonomous-aerial-systems/COURSE_PROPOSAL.md` (in the `courses` repo) |
 | Source material (past courses) | `~/src/drone_courses/*.pptx`, `*.docx`, `codes-*.zip` |
 | Throwaway PX4 clone used for inspecting airframes/models | `~/src/drone_courses/spike/PX4-Autopilot` (1.8 GB, deletable) |
 
 The course design document holds the session plan, the theory broken into six teachable steps,
 the given-vs-written split, the scoring rubric, and the mini-project catalogue. The **slides**
-live at `~/src/drone_courses/slides` — a Beamer theme, a shared TikZ figure library and one deck
+live at `~/src/courses/robotics/autonomous-aerial-systems` — a Beamer theme, a shared TikZ figure library and one deck
 per day; `make` builds all four. Read `slides/STYLE.md` before editing any of them.
 
 Reusable packages that exist elsewhere on this machine and are meant to be pulled in later:

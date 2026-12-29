@@ -15,7 +15,7 @@ Then, before debugging anything that smells environmental, read
 multicast escaping onto the network, and so on).
 
 The course design itself — session plan, theory, capstone, rubric — lives outside this repo in
-`~/src/drone_courses/COURSE_PROPOSAL.md`.
+`~/src/courses/robotics/autonomous-aerial-systems/COURSE_PROPOSAL.md`.
 
 ## Rules for working here
 

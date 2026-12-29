@@ -16,7 +16,7 @@ by eye when the camera moves; there is no cleverness here and there should
 not be, because an automatic subject-finder that is wrong once is worse than
 a number someone can see and change.
 
-    python3 crop_for_slides.py ~/media ~/src/drone_courses/slides/media
+    python3 crop_for_slides.py ~/media ~/src/courses/robotics/autonomous-aerial-systems/media
 """
 import os
 import sys
